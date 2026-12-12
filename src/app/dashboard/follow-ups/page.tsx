@@ -1,10 +1,9 @@
 'use client';
 
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import {
   Sparkles,
-  Send,
   Copy,
   CheckCircle,
   MessageSquare,
@@ -30,9 +29,9 @@ import { useToast } from '@/contexts/ToastContext';
 
 import { fetchLeads } from '@/lib/leads-db';
 import { mockMessageTemplates } from '@/lib/mock-data';
+import { supabase } from '@/lib/supabase';
 import { TONE_OPTIONS } from '@/lib/constants';
 import { timeAgo, getLeadStatusColor, getScoreColor } from '@/lib/utils';
-import { generateFollowUpMessage } from '@/lib/mock-ai';
 import type { Lead, MessageTone, MessageChannel } from '@/lib/types';
 
 // ── Channel Config ──────────────────────────────────────────
@@ -62,6 +61,7 @@ export default function FollowUpsPage() {
   const [selectedChannel, setSelectedChannel] = useState<MessageChannel>('whatsapp');
   const [generatedMessage, setGeneratedMessage] = useState<string | null>(null);
   const [isGenerating, setIsGenerating] = useState(false);
+  const generationRequestId = useRef(0);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [followedUp, setFollowedUp] = useState<Set<string>>(new Set());
   const [templateTab, setTemplateTab] = useState('follow_up');
@@ -74,9 +74,9 @@ export default function FollowUpsPage() {
         setError(null);
         const data = await fetchLeads();
         setLeads(data);
-      } catch (err: any) {
+      } catch (err) {
         console.error('Failed to load leads for follow-ups:', err);
-        setError(err.message || 'Failed to load leads from database.');
+        setError(err instanceof Error ? err.message : 'Failed to load leads from database.');
       } finally {
         setIsLoading(false);
       }
@@ -90,23 +90,81 @@ export default function FollowUpsPage() {
     [leads]
   );
 
+  function invalidateGeneration() {
+    generationRequestId.current += 1;
+    setIsGenerating(false);
+    setGeneratedMessage(null);
+  }
+
   // ── Generate message for a lead ───────────────────────────
   async function handleGenerate(lead: Lead) {
+    const requestId = ++generationRequestId.current;
+    const tone = selectedTone;
+    const channel = selectedChannel;
     setIsGenerating(true);
     setGeneratedMessage(null);
     try {
-      const msg = await generateFollowUpMessage(
-        lead.name,
-        lead.serviceInterested ?? 'our services',
-        selectedTone,
-        lead.notes
-      );
-      setGeneratedMessage(msg);
-      showToast('AI follow-up message generated successfully!', 'success');
+      const { data: { session }, error: sessionError } = await supabase.auth.getSession();
+      if (sessionError || !session?.access_token) {
+        throw new Error('Your session expired. Please sign in again.');
+      }
+
+      const response = await fetch('/api/ai/follow-up', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${session.access_token}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          leadId: lead.id,
+          tone,
+          channel,
+        }),
+      });
+
+      let payload: unknown;
+      try {
+        payload = await response.json();
+      } catch {
+        payload = null;
+      }
+
+      if (!response.ok) {
+        const message =
+          typeof payload === 'object' &&
+          payload !== null &&
+          'error' in payload &&
+          typeof payload.error === 'string'
+            ? payload.error
+            : 'AI could not generate a message right now. Please try again.';
+        throw new Error(message);
+      }
+
+      if (
+        typeof payload !== 'object' ||
+        payload === null ||
+        !('message' in payload) ||
+        typeof payload.message !== 'string' ||
+        !payload.message.trim()
+      ) {
+        throw new Error('AI returned an invalid message. Please try again.');
+      }
+
+      if (generationRequestId.current === requestId) {
+        setGeneratedMessage(payload.message.trim());
+        showToast('AI follow-up message generated successfully!', 'success');
+      }
     } catch (err) {
-      showToast('Failed to generate message.', 'error');
+      if (generationRequestId.current === requestId) {
+        showToast(
+          err instanceof Error ? err.message : 'Failed to generate message. Please try again.',
+          'error'
+        );
+      }
     } finally {
-      setIsGenerating(false);
+      if (generationRequestId.current === requestId) {
+        setIsGenerating(false);
+      }
     }
   }
 
@@ -149,20 +207,19 @@ export default function FollowUpsPage() {
 
   // ── Mark as followed up ───────────────────────────────────
   function handleMarkFollowedUp(leadId: string) {
+    invalidateGeneration();
     setFollowedUp((prev) => new Set(prev).add(leadId));
     setExpandedLeadId(null);
-    setGeneratedMessage(null);
     showToast('Lead marked as followed up! ✅', 'success');
   }
 
   // ── Toggle expanded lead ──────────────────────────────────
   function toggleLead(leadId: string) {
+    invalidateGeneration();
     if (expandedLeadId === leadId) {
       setExpandedLeadId(null);
-      setGeneratedMessage(null);
     } else {
       setExpandedLeadId(leadId);
-      setGeneratedMessage(null);
     }
   }
 
@@ -311,7 +368,10 @@ export default function FollowUpsPage() {
                         {TONE_OPTIONS.map((tone) => (
                           <button
                             key={tone.value}
-                            onClick={() => setSelectedTone(tone.value)}
+                            onClick={() => {
+                              invalidateGeneration();
+                              setSelectedTone(tone.value);
+                            }}
                             className={clsx(
                               'px-3 py-1.5 rounded-full text-sm font-medium border transition-all',
                               selectedTone === tone.value
@@ -334,7 +394,10 @@ export default function FollowUpsPage() {
                         {CHANNELS.map((ch) => (
                           <button
                             key={ch.value}
-                            onClick={() => setSelectedChannel(ch.value)}
+                            onClick={() => {
+                              invalidateGeneration();
+                              setSelectedChannel(ch.value);
+                            }}
                             className={clsx(
                               'flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-medium border transition-all',
                               selectedChannel === ch.value
@@ -374,7 +437,7 @@ export default function FollowUpsPage() {
                           {selectedChannel === 'email' && (
                             <div className="mb-3 pb-3 border-b border-slate-100">
                               <p className="text-xs text-slate-400">
-                                To: {lead.name} &lt;{lead.email || 'noemail@example.com'}&gt;
+                                To: {lead.name} &lt;{lead.email || 'No email available'}&gt;
                               </p>
                               <p className="text-xs text-slate-400">
                                 Subject: Follow-up regarding {lead.serviceInterested || 'your inquiry'}
