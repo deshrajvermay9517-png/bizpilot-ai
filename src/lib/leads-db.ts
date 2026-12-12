@@ -59,14 +59,9 @@ export async function fetchLeads(): Promise<Lead[]> {
     throw error;
   }
 
-  // If no leads are found, automatically seed the database with mock leads
+  // If no leads are found, return empty array for honest empty state
   if (!data || data.length === 0) {
-    try {
-      return await seedInitialLeads(session.user.id);
-    } catch (seedError) {
-      console.error('Failed to seed default leads:', seedError);
-      return [];
-    }
+    return [];
   }
 
   return data.map(mapDbLead);
@@ -149,8 +144,8 @@ export async function deleteLead(id: string): Promise<void> {
   }
 }
 
-// Seed mock leads into Supabase for the current user
-async function seedInitialLeads(userId: string): Promise<Lead[]> {
+// Optional utility to seed sample leads into Supabase if explicitly requested
+export async function seedSampleLeads(userId: string): Promise<Lead[]> {
   const seeds = mockLeads.map((mockLead) => {
     // Generate valid UUIDs for the seed data so it conforms to the DB primary key constraint
     const generatedId = crypto.randomUUID();

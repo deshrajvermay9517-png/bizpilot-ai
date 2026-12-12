@@ -82,7 +82,14 @@ Make sure you have Node.js (version 18+ recommended) and `npm` installed.
    NEXT_PUBLIC_RAZORPAY_KEY_ID=your-razorpay-key-id
    RAZORPAY_KEY_SECRET=your-razorpay-key-secret
    RAZORPAY_WEBHOOK_SECRET=your-razorpay-webhook-secret
+   WATSONX_API_KEY=your-ibm-cloud-api-key
+   WATSONX_PROJECT_ID=your-watsonx-project-id
+   WATSONX_URL=https://your-region.ml.cloud.ibm.com
+   WATSONX_MODEL_ID=your-granite-model-id
    ```
+   The watsonx.ai values are placeholders until you create an IBM Cloud API key and a watsonx.ai project with an accessible Granite model. Keep these values server-side: do not prefix them with `NEXT_PUBLIC_`, commit real credentials, or share them in chat. Add the real values to your local `.env.local` and the Vercel Preview environment when configuring the integration.
+
+   The authenticated `POST /api/ai/follow-up` endpoint loads the lead under the signed-in user's account and sends only the lead name and interested service to watsonx.ai. The follow-up page is not connected to this endpoint yet; that UI work is planned for a later phase.
 
 3. **Run Development Server**:
    ```bash
@@ -90,8 +97,9 @@ Make sure you have Node.js (version 18+ recommended) and `npm` installed.
    ```
    Open [http://localhost:3000](http://localhost:3000) in your browser.
 
-4. **Verify Type Checks and Production Build**:
+4. **Run Tests, Type Checks, and Production Build**:
    ```bash
+   npm test
    npx tsc --noEmit
    npm run build
    ```
@@ -102,4 +110,4 @@ Make sure you have Node.js (version 18+ recommended) and `npm` installed.
 This application is configured as a **production-ready showcase**:
 * **Database & Auth**: Live (requires configuring Supabase keys).
 * **Payment Processing**: Configured for **Razorpay Test Mode** only. No actual financial transactions take place.
-* **AI Features**: Message text generation is simulated locally using client-side helper models.
+* **AI Features**: The current follow-up UI still uses local mock helpers. A server-side watsonx.ai endpoint is available but requires IBM credentials and is not connected to the UI yet.

@@ -55,14 +55,9 @@ export async function fetchAppointments(): Promise<Appointment[]> {
     throw error;
   }
 
-  // If no appointments are found, automatically seed the database with mock appointments
+  // If no appointments are found, return empty array for honest empty state
   if (!data || data.length === 0) {
-    try {
-      return await seedInitialAppointments(session.user.id);
-    } catch (seedError) {
-      console.error('Failed to seed default appointments:', seedError);
-      return [];
-    }
+    return [];
   }
 
   return data.map(mapDbAppointment);
@@ -130,8 +125,8 @@ export async function deleteAppointment(id: string): Promise<void> {
   }
 }
 
-// Seed mock appointments into Supabase for the current user
-async function seedInitialAppointments(userId: string): Promise<Appointment[]> {
+// Optional utility to seed sample appointments into Supabase if explicitly requested
+export async function seedSampleAppointments(userId: string): Promise<Appointment[]> {
   // First, fetch the user's leads from the database to link them correctly if names match
   const { data: dbLeads } = await supabase
     .from('leads')

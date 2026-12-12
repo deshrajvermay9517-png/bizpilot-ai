@@ -140,9 +140,18 @@ export default function InvoicesPage() {
   }
 
   function handleSendReminder(id: string) {
-    setSentReminders((prev) => new Set(prev).add(id));
     const inv = invoices.find((i) => i.id === id);
-    showToast(`SMS & WhatsApp payment reminder sent to ${inv?.leadName} (Simulated)`, 'success');
+    if (!inv) return;
+    setSentReminders((prev) => new Set(prev).add(id));
+    const cleanPhone = (inv.leadPhone || '').replace(/[^0-9]/g, '');
+    const phoneWithCode = cleanPhone.length === 10 ? `91${cleanPhone}` : cleanPhone;
+    const paymentMsg = `Hi ${inv.leadName}, your invoice #${inv.invoiceNumber} for ${inv.service} (₹${inv.amount.toLocaleString('en-IN')}) is due on ${inv.dueDate}. Please let us know once paid. Thank you!`;
+    if (phoneWithCode) {
+      window.open(`https://wa.me/${phoneWithCode}?text=${encodeURIComponent(paymentMsg)}`, '_blank');
+      showToast(`Opening WhatsApp invoice reminder for ${inv.leadName}...`, 'success');
+    } else {
+      showToast(`Payment reminder marked for ${inv.leadName}`, 'success');
+    }
   }
 
   async function handleNewInvoice(invoice: Invoice) {

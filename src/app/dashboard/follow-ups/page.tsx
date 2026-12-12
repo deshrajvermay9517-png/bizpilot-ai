@@ -1,6 +1,7 @@
 'use client';
 
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
+import Link from 'next/link';
 import {
   Sparkles,
   Send,
@@ -13,6 +14,9 @@ import {
   ChevronDown,
   ChevronUp,
   Zap,
+  Users,
+  Plus,
+  AlertCircle,
 } from 'lucide-react';
 import clsx from 'clsx';
 
@@ -21,9 +25,11 @@ import Card from '@/components/ui/Card';
 import Badge from '@/components/ui/Badge';
 import Avatar from '@/components/ui/Avatar';
 import Tabs from '@/components/ui/Tabs';
+import EmptyState from '@/components/ui/EmptyState';
 import { useToast } from '@/contexts/ToastContext';
 
-import { mockLeads, mockMessageTemplates } from '@/lib/mock-data';
+import { fetchLeads } from '@/lib/leads-db';
+import { mockMessageTemplates } from '@/lib/mock-data';
 import { TONE_OPTIONS } from '@/lib/constants';
 import { timeAgo, getLeadStatusColor, getScoreColor } from '@/lib/utils';
 import { generateFollowUpMessage } from '@/lib/mock-ai';
@@ -47,11 +53,9 @@ const TEMPLATE_TABS = [
 
 export default function FollowUpsPage() {
   const { showToast } = useToast();
-  // Leads that need follow-up
-  const pendingLeads = useMemo(
-    () => mockLeads.filter((l) => l.status === 'new' || l.status === 'contacted' || l.status === 'hot'),
-    []
-  );
+  const [leads, setLeads] = useState<Lead[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   const [expandedLeadId, setExpandedLeadId] = useState<string | null>(null);
   const [selectedTone, setSelectedTone] = useState<MessageTone>('friendly');
@@ -62,18 +66,48 @@ export default function FollowUpsPage() {
   const [followedUp, setFollowedUp] = useState<Set<string>>(new Set());
   const [templateTab, setTemplateTab] = useState('follow_up');
 
+  // Load live user leads from Supabase
+  useEffect(() => {
+    async function loadLeads() {
+      try {
+        setIsLoading(true);
+        setError(null);
+        const data = await fetchLeads();
+        setLeads(data);
+      } catch (err: any) {
+        console.error('Failed to load leads for follow-ups:', err);
+        setError(err.message || 'Failed to load leads from database.');
+      } finally {
+        setIsLoading(false);
+      }
+    }
+    loadLeads();
+  }, []);
+
+  // Leads that need follow-up (new, contacted, or hot)
+  const pendingLeads = useMemo(
+    () => leads.filter((l) => l.status === 'new' || l.status === 'contacted' || l.status === 'hot'),
+    [leads]
+  );
+
   // ── Generate message for a lead ───────────────────────────
   async function handleGenerate(lead: Lead) {
     setIsGenerating(true);
     setGeneratedMessage(null);
-    const msg = await generateFollowUpMessage(
-      lead.name,
-      lead.serviceInterested ?? 'our services',
-      selectedTone
-    );
-    setGeneratedMessage(msg);
-    setIsGenerating(false);
-    showToast('AI follow-up message generated successfully!', 'success');
+    try {
+      const msg = await generateFollowUpMessage(
+        lead.name,
+        lead.serviceInterested ?? 'our services',
+        selectedTone,
+        lead.notes
+      );
+      setGeneratedMessage(msg);
+      showToast('AI follow-up message generated successfully!', 'success');
+    } catch (err) {
+      showToast('Failed to generate message.', 'error');
+    } finally {
+      setIsGenerating(false);
+    }
   }
 
   // ── Copy to clipboard ────────────────────────────────────
@@ -88,12 +122,37 @@ export default function FollowUpsPage() {
     setTimeout(() => setCopiedId(null), 2000);
   }
 
+  // ── Send via 1-Click WhatsApp ─────────────────────────────
+  function handleSendWhatsApp(lead: Lead, message: string) {
+    const cleanPhone = (lead.phone || '').replace(/[^0-9]/g, '');
+    const phoneWithCode = cleanPhone.length === 10 ? `91${cleanPhone}` : cleanPhone;
+    if (phoneWithCode) {
+      window.open(`https://wa.me/${phoneWithCode}?text=${encodeURIComponent(message)}`, '_blank');
+      handleMarkFollowedUp(lead.id);
+      showToast(`Opening WhatsApp for ${lead.name}...`, 'success');
+    } else {
+      showToast('No valid phone number on file for WhatsApp dispatch.', 'warning');
+    }
+  }
+
+  // ── Send via 1-Click Email ────────────────────────────────
+  function handleSendEmail(lead: Lead, message: string) {
+    if (lead.email) {
+      const subject = `Follow-up regarding ${lead.serviceInterested || 'your inquiry'}`;
+      window.open(`mailto:${lead.email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(message)}`, '_blank');
+      handleMarkFollowedUp(lead.id);
+      showToast(`Opening email client for ${lead.name}...`, 'success');
+    } else {
+      showToast('No email address on file for this lead.', 'warning');
+    }
+  }
+
   // ── Mark as followed up ───────────────────────────────────
   function handleMarkFollowedUp(leadId: string) {
     setFollowedUp((prev) => new Set(prev).add(leadId));
     setExpandedLeadId(null);
     setGeneratedMessage(null);
-    showToast('Lead marked as followed up!', 'success');
+    showToast('Lead marked as followed up! ✅', 'success');
   }
 
   // ── Toggle expanded lead ──────────────────────────────────
@@ -111,7 +170,7 @@ export default function FollowUpsPage() {
   const filteredTemplates = mockMessageTemplates.filter((t) => t.category === templateTab);
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-8 animate-fade-in">
       {/* ── Header ────────────────────────────────────── */}
       <div>
         <div className="flex items-center gap-2.5">
@@ -121,19 +180,68 @@ export default function FollowUpsPage() {
           <h1 className="text-2xl font-bold text-slate-900">AI Follow-Up Agent</h1>
         </div>
         <p className="text-slate-500 mt-1.5 ml-[46px]">
-          Generate personalized follow-up messages for your leads
+          Generate personalized follow-up messages for your leads in English &amp; Hinglish
         </p>
       </div>
 
       {/* ── Pending Follow-ups ────────────────────────── */}
       <div>
-        <h2 className="text-lg font-semibold text-slate-900 mb-4 flex items-center gap-2">
-          <Clock className="h-5 w-5 text-amber-500" />
-          Pending Follow-ups
-          <Badge className="bg-amber-100 text-amber-700 text-xs">{pendingLeads.length}</Badge>
-        </h2>
+        <div className="flex items-center justify-between mb-4">
+          <h2 className="text-lg font-semibold text-slate-900 flex items-center gap-2">
+            <Clock className="h-5 w-5 text-amber-500" />
+            Pending Follow-ups
+            {!isLoading && !error && (
+              <Badge className="bg-amber-100 text-amber-700 text-xs">{pendingLeads.length}</Badge>
+            )}
+          </h2>
+          <Link href="/dashboard/leads">
+            <Button variant="outline" size="sm">
+              <Plus className="h-4 w-4 mr-1.5" />
+              Add Lead
+            </Button>
+          </Link>
+        </div>
 
-        <div className="space-y-3">
+        {isLoading ? (
+          <div className="space-y-3">
+            {Array.from({ length: 3 }).map((_, idx) => (
+              <Card key={idx} className="p-5 animate-pulse flex items-center gap-4">
+                <div className="h-10 w-10 bg-slate-200 rounded-full" />
+                <div className="flex-1 space-y-2">
+                  <div className="h-4 bg-slate-200 rounded w-1/4" />
+                  <div className="h-3 bg-slate-200 rounded w-1/3" />
+                </div>
+                <div className="h-6 w-16 bg-slate-200 rounded" />
+              </Card>
+            ))}
+          </div>
+        ) : error ? (
+          <Card className="p-8 border-rose-200 bg-rose-50/40 text-center">
+            <AlertCircle className="h-10 w-10 text-rose-500 mx-auto mb-3" />
+            <h3 className="text-base font-semibold text-rose-900">Failed to Load Leads</h3>
+            <p className="text-sm text-rose-700 mt-1">{error}</p>
+          </Card>
+        ) : pendingLeads.length === 0 ? (
+          <Card className="p-10">
+            <EmptyState
+              icon={<Users className="h-12 w-12 text-slate-300" />}
+              title="No pending follow-ups"
+              description={
+                leads.length === 0
+                  ? 'Your Leads CRM is empty. Add your first customer lead to generate AI follow-ups!'
+                  : 'Great job! All your active leads have been followed up.'
+              }
+              action={
+                <Link href="/dashboard/leads">
+                  <Button variant="primary" size="sm">
+                    <Plus className="h-4 w-4 mr-1.5" /> Add Lead
+                  </Button>
+                </Link>
+              }
+            />
+          </Card>
+        ) : (
+          <div className="space-y-3">
           {pendingLeads.map((lead) => {
             const isExpanded = expandedLeadId === lead.id;
             const isDone = followedUp.has(lead.id);
@@ -247,7 +355,7 @@ export default function FollowUpsPage() {
                       isLoading={isGenerating}
                       onClick={() => handleGenerate(lead)}
                     >
-                      <Sparkles className="h-4 w-4 mr-1.5" /> Generate Message
+                      <Sparkles className="h-4 w-4 mr-1.5" /> Generate Follow-up Message
                     </Button>
 
                     {/* Generated Message Preview */}
@@ -269,14 +377,35 @@ export default function FollowUpsPage() {
                                 To: {lead.name} &lt;{lead.email || 'noemail@example.com'}&gt;
                               </p>
                               <p className="text-xs text-slate-400">
-                                Subject: Follow-up on {lead.serviceInterested || 'your inquiry'}
+                                Subject: Follow-up regarding {lead.serviceInterested || 'your inquiry'}
                               </p>
                             </div>
                           )}
                           {generatedMessage}
                         </div>
 
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
+                          {selectedChannel === 'whatsapp' && (
+                            <Button
+                              variant="primary"
+                              size="sm"
+                              className="bg-emerald-600 hover:bg-emerald-700 text-white"
+                              onClick={() => handleSendWhatsApp(lead, generatedMessage)}
+                            >
+                              <MessageSquare className="h-4 w-4 mr-1.5" /> Send via WhatsApp (1-Click)
+                            </Button>
+                          )}
+
+                          {selectedChannel === 'email' && (
+                            <Button
+                              variant="primary"
+                              size="sm"
+                              onClick={() => handleSendEmail(lead, generatedMessage)}
+                            >
+                              <Mail className="h-4 w-4 mr-1.5" /> Send via Email (1-Click)
+                            </Button>
+                          )}
+
                           <Button
                             variant="outline"
                             size="sm"
@@ -288,8 +417,9 @@ export default function FollowUpsPage() {
                               <><Copy className="h-4 w-4 mr-1.5" /> Copy to Clipboard</>
                             )}
                           </Button>
+
                           <Button
-                            variant="primary"
+                            variant="outline"
                             size="sm"
                             onClick={() => handleMarkFollowedUp(lead.id)}
                           >
@@ -304,7 +434,8 @@ export default function FollowUpsPage() {
             );
           })}
         </div>
-      </div>
+      )}
+    </div>
 
       {/* ── Message Templates ────────────────────────── */}
       <div>
@@ -336,9 +467,12 @@ export default function FollowUpsPage() {
                     variant="outline"
                     size="sm"
                     className="flex-shrink-0"
-                    onClick={() => showToast(`Template loaded for use (Simulated/Demo Mode)`, 'info')}
+                    onClick={() => {
+                      navigator.clipboard.writeText(tpl.body);
+                      showToast(`Template "${tpl.name}" copied to clipboard! 📋`, 'success');
+                    }}
                   >
-                    <Send className="h-3.5 w-3.5 mr-1.5" /> Use
+                    <Copy className="h-3.5 w-3.5 mr-1.5" /> Copy
                   </Button>
                 </div>
               </Card>

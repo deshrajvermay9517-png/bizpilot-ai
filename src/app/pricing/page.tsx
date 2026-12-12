@@ -19,7 +19,7 @@ export default function PricingPage() {
     { name: 'Manual Follow-ups', free: true, pro: true, business: true },
     { name: 'AI Follow-up Messages', free: false, pro: true, business: true },
     { name: 'AI Lead Scoring', free: false, pro: true, business: true },
-    { name: 'Appointment Reminders', free: 'Manual', pro: 'Automatic SMS/WA', business: 'Automatic + Customizable' },
+    { name: 'Appointment Reminders', free: 'Manual', pro: '1-Click WhatsApp / SMS', business: '1-Click WhatsApp / SMS + Templates' },
     { name: 'Invoice Tracking', free: 'Basic (5/mo)', pro: 'Unlimited', business: 'Unlimited' },
     { name: 'Staff Accounts', free: 'Owner only', pro: '1 Staff Account', business: 'Up to 10 Staff Accounts' },
     { name: 'Daily AI Reports', free: false, pro: 'Basic Summary', business: 'Advanced Insights & Action Plan' },
