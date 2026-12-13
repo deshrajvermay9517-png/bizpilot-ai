@@ -25,8 +25,8 @@ BizPilot AI is a modern, unified business operations platform designed specifica
 1. **Operations Landing Page**: A visually premium marketing showcase highlighting the core product suites, use cases by business type, FAQs, and subscription plans, connected directly to legal disclaimers.
 2. **Interactive Onboarding Wizard**: A step-by-step interactive business configuration setup (saving preferences, payment methods, working hours, and goals) with stateful persistence.
 3. **Owner Dashboard**: At-a-glance analytics showing outstanding invoices, conversion rates, upcoming appointments, and recent leads, paired with a dynamic SQL-driven revenue trends chart.
-4. **Lead CRM**: Full-featured CRM to view, search, and filter client leads. View individual lead detail pages with action histories, timeline logs, and custom AI follow-up message generators.
-5. **AI Follow-up Messages**: Generates customized follow-up text using custom tones (Professional, Friendly, Hinglish, Short, or Persuasive) ready for WhatsApp, SMS, or email.
+4. **Lead CRM**: Full-featured CRM to view, search, and filter client leads. View individual lead detail pages with action histories, timeline logs, and AI follow-up message generators.
+5. **AI Follow-up Messages**: Generates business-aware follow-up drafts with custom tones (Professional, Friendly, Hinglish, Short, or Persuasive) for WhatsApp, SMS, or email. Drafts use the signed-in user's business name/type when available and remain editable before copying or opening a messaging app.
 6. **Appointment Scheduler**: Organized weekly and daily calendar views to schedule client bookings, track reminders, and manage appointment states (Pending, Confirmed, Cancelled, Completed).
 7. **Automated Invoices**: Create, track, and filter invoices, with automatic status badges (`Paid`, `Unpaid`, `Overdue`) and local UPI payment link generators.
 8. **Testimonial Pipeline**: A feedback management interface. Submitting a review rating and comment updates the Supabase record and dynamically renders the new review onto the public landing page testimonials grid.
@@ -89,7 +89,7 @@ Make sure you have Node.js (version 18+ recommended) and `npm` installed.
    ```
    The watsonx.ai values are placeholders until you create an IBM Cloud API key and a watsonx.ai project with an accessible Granite model. Keep these values server-side: do not prefix them with `NEXT_PUBLIC_`, commit real credentials, or share them in chat. Add the real values to your local `.env.local` and the Vercel Preview environment when configuring the integration.
 
-   The authenticated `POST /api/ai/follow-up` endpoint loads the lead under the signed-in user's account and sends only the lead name and interested service to watsonx.ai. The follow-up page is not connected to this endpoint yet; that UI work is planned for a later phase.
+   The authenticated `POST /api/ai/follow-up` endpoint loads the lead and optional business name/type under the signed-in user's account. Only these values are sent to watsonx.ai; customer contact details and credentials stay out of the prompt. The follow-up page calls this endpoint and lets the user review and edit drafts before copying or opening WhatsApp/email.
 
 3. **Run Development Server**:
    ```bash
@@ -110,4 +110,4 @@ Make sure you have Node.js (version 18+ recommended) and `npm` installed.
 This application is configured as a **production-ready showcase**:
 * **Database & Auth**: Live (requires configuring Supabase keys).
 * **Payment Processing**: Configured for **Razorpay Test Mode** only. No actual financial transactions take place.
-* **AI Features**: The current follow-up UI still uses local mock helpers. A server-side watsonx.ai endpoint is available but requires IBM credentials and is not connected to the UI yet.
+* **AI Features**: Follow-up drafts use the authenticated server-side watsonx.ai endpoint and require valid IBM credentials in `.env.local` or the deployment environment.

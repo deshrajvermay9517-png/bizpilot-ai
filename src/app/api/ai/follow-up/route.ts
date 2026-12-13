@@ -87,6 +87,17 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Lead not found.' }, { status: 404 });
   }
 
+  const { data: profile, error: profileError } = await supabase
+    .from('profiles')
+    .select('business_name, business_type')
+    .eq('user_id', authData.user.id)
+    .maybeSingle();
+
+  if (profileError) {
+    console.error('Failed to load business profile for AI follow-up:', profileError.message);
+    return NextResponse.json({ error: 'Unable to load your business profile.' }, { status: 500 });
+  }
+
   const watsonxConfig = loadWatsonxConfig();
   if (!watsonxConfig) {
     return NextResponse.json(
@@ -100,6 +111,8 @@ export async function POST(request: Request) {
       {
         leadName: lead.name,
         service: lead.service_interested || 'your services',
+        businessName: profile?.business_name || undefined,
+        businessType: profile?.business_type || undefined,
         tone: body.tone,
         channel: body.channel,
       },
