@@ -91,6 +91,16 @@ Make sure you have Node.js (version 18+ recommended) and `npm` installed.
 
    The authenticated `POST /api/ai/follow-up` endpoint loads the lead and optional business name/type under the signed-in user's account. Only these values are sent to watsonx.ai; customer contact details and credentials stay out of the prompt. The follow-up page calls this endpoint and lets the user review and edit drafts before copying or opening WhatsApp/email.
 
+### Ask BizPilot (phased rollout)
+Ask BizPilot is being added in phases:
+1. **Foundation (current):** private PDF storage, owner-scoped document/chunk tables, RLS, and pgvector cosine index. Apply `supabase/migrations/20261213090000_ask_bizPilot_foundation.sql` to your Supabase project. Embeddings use 384 dimensions; the ingestion phase must use a compatible multilingual embedding model.
+2. **Document ingestion:** authenticated PDF upload, text extraction, chunking, and server-side embedding generation.
+3. **Document Q&A:** retrieve only the signed-in user's relevant chunks and generate answers with document/page citations.
+4. **Live business data:** expose a bounded set of authenticated read-only lead, invoice, and sales summaries to the assistant; never execute model-generated SQL.
+5. **Ask BizPilot UI and hardening:** add chat/upload screens, source previews, limits, and end-to-end verification.
+
+Phase 1 creates storage/database security only; it does not yet add an upload screen, chat endpoint, or live watsonx calls.
+
 3. **Run Development Server**:
    ```bash
    npm run dev
