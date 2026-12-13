@@ -174,7 +174,8 @@ export default function FollowUpsPage() {
       await navigator.clipboard.writeText(text);
       showToast('Message copied to clipboard!', 'success');
     } catch {
-      // fallback
+      showToast('Could not access the clipboard. Please copy the message manually.', 'error');
+      return;
     }
     setCopiedId(id);
     setTimeout(() => setCopiedId(null), 2000);
@@ -421,12 +422,15 @@ export default function FollowUpsPage() {
                       <Sparkles className="h-4 w-4 mr-1.5" /> Generate Follow-up Message
                     </Button>
 
-                    {/* Generated Message Preview */}
+                    {/* Generated Message Editor */}
                     {generatedMessage && (
                       <div className="space-y-3">
+                        <p className="text-xs text-slate-500">
+                          Review and edit the AI draft before opening your messaging app.
+                        </p>
                         <div
                           className={clsx(
-                            'rounded-xl p-4 whitespace-pre-wrap text-sm leading-relaxed',
+                            'rounded-xl p-4 text-sm leading-relaxed',
                             selectedChannel === 'whatsapp'
                               ? 'bg-emerald-50 border border-emerald-200 text-slate-800 rounded-tl-none'
                               : selectedChannel === 'email'
@@ -444,7 +448,13 @@ export default function FollowUpsPage() {
                               </p>
                             </div>
                           )}
-                          {generatedMessage}
+                          <textarea
+                            aria-label="Edit generated follow-up message"
+                            value={generatedMessage}
+                            onChange={(event) => setGeneratedMessage(event.target.value)}
+                            rows={5}
+                            className="w-full resize-y bg-transparent text-sm leading-relaxed focus:outline-none focus:ring-2 focus:ring-indigo-400"
+                          />
                         </div>
 
                         <div className="flex flex-wrap items-center gap-2">
@@ -453,9 +463,10 @@ export default function FollowUpsPage() {
                               variant="primary"
                               size="sm"
                               className="bg-emerald-600 hover:bg-emerald-700 text-white"
+                              disabled={!generatedMessage.trim()}
                               onClick={() => handleSendWhatsApp(lead, generatedMessage)}
                             >
-                              <MessageSquare className="h-4 w-4 mr-1.5" /> Send via WhatsApp (1-Click)
+                              <MessageSquare className="h-4 w-4 mr-1.5" /> Review in WhatsApp
                             </Button>
                           )}
 
@@ -463,15 +474,17 @@ export default function FollowUpsPage() {
                             <Button
                               variant="primary"
                               size="sm"
+                              disabled={!generatedMessage.trim()}
                               onClick={() => handleSendEmail(lead, generatedMessage)}
                             >
-                              <Mail className="h-4 w-4 mr-1.5" /> Send via Email (1-Click)
+                              <Mail className="h-4 w-4 mr-1.5" /> Review in Email
                             </Button>
                           )}
 
                           <Button
                             variant="outline"
                             size="sm"
+                            disabled={!generatedMessage.trim()}
                             onClick={() => handleCopy(generatedMessage, lead.id)}
                           >
                             {copiedId === lead.id ? (
