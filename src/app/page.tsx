@@ -260,7 +260,7 @@ export default function LandingPage() {
                     <div className="h-3 w-3 rounded-full bg-amber-500" />
                     <div className="h-3 w-3 rounded-full bg-emerald-500" />
                   </div>
-                  <span className="text-xs font-semibold text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded">BizPilot AI Dashboard</span>
+                  <span className="text-xs font-semibold text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded">BizPilot AI 2.0 Dashboard</span>
                 </div>
 
                 {/* Score Circle & Sparkle */}

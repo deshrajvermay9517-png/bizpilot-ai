@@ -4,7 +4,7 @@
 
 import { type LeadStatus, type LeadSource, type BusinessType, type ToneOption } from './types';
 
-export const APP_NAME = 'BizPilot AI';
+export const APP_NAME = 'BizPilot AI 2.0';
 export const APP_DESCRIPTION = 'Your AI Employee for Sales, Follow-ups, Bookings & Payments';
 export const APP_TAGLINE = 'Never lose a customer again.';
 
@@ -59,6 +59,7 @@ export const NAV_ITEMS = [
   { href: '/dashboard/reviews', label: 'Reviews', icon: 'Star' },
   { href: '/dashboard/reports', label: 'AI Reports', icon: 'BarChart3' },
   { href: '/dashboard/settings', label: 'Settings', icon: 'Settings' },
+  { href: '/dashboard/ask', label: 'Ask BizPilot', icon: 'Brain' },
 ] as const;
 
 // ---- Business Goals ----

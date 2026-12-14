@@ -12,6 +12,7 @@ import {
   Receipt,
   Star,
   BarChart3,
+  Brain,
   Settings,
   LogOut,
   ChevronsLeft,
@@ -29,6 +30,7 @@ const iconMap: Record<string, React.ComponentType<{ className?: string }>> = {
   Receipt,
   Star,
   BarChart3,
+  Brain,
   Settings,
 };
 
@@ -80,7 +82,7 @@ export default function Sidebar({ collapsed, onToggle, className }: SidebarProps
               <span className="text-slate-800">Pilot</span>
             </span>
             <span className="ml-0.5 px-1.5 py-0.5 bg-indigo-100 text-indigo-700 text-[10px] font-bold rounded-md uppercase">
-              AI
+              AI 2.0
             </span>
           </Link>
         )}

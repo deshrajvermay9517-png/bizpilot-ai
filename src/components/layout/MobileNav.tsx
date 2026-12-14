@@ -13,6 +13,7 @@ import {
   MessageSquare,
   Star,
   BarChart3,
+  Brain,
   Settings,
   X,
 } from 'lucide-react';
@@ -26,6 +27,7 @@ const iconMap: Record<string, React.ComponentType<{ className?: string }>> = {
   Receipt,
   Star,
   BarChart3,
+  Brain,
   Settings,
 };
 

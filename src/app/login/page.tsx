@@ -82,7 +82,7 @@ export default function LoginPage() {
               BizPilot
             </span>
             <span className="px-2 py-0.5 bg-white/20 text-white text-xs font-bold rounded-md">
-              AI
+              AI 2.0
             </span>
           </div>
 

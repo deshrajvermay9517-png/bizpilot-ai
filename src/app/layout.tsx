@@ -12,20 +12,20 @@ const inter = Inter({
 });
 
 export const metadata: Metadata = {
-  title: 'BizPilot AI — Business Dashboard for Leads, Invoices & Appointments',
-  description: 'Manage leads, appointments, invoices, reports, billing, and business profile settings with a full-stack SaaS-style dashboard.',
+  title: 'BizPilot AI 2.0 — AI Business Operations Platform',
+  description: 'Run your service business with lead and invoice tools, AI follow-ups, and grounded answers from your business data and documents.',
   keywords: ['CRM', 'AI', 'Business', 'Sales', 'Follow-ups', 'Bookings', 'Scheduling', 'Invoices'],
   openGraph: {
-    title: 'BizPilot AI — Business Dashboard for Leads, Invoices & Appointments',
-    description: 'Manage leads, appointments, invoices, reports, and billing flows with a full-stack SaaS-style dashboard.',
+    title: 'BizPilot AI 2.0 — AI Business Operations Platform',
+    description: 'Run your service business with lead and invoice tools, AI follow-ups, and grounded answers from your business data and documents.',
     url: 'https://bizpilot-ai-ten.vercel.app',
-    siteName: 'BizPilot AI',
+    siteName: 'BizPilot AI 2.0',
     locale: 'en_US',
     type: 'website',
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'BizPilot AI — Business Dashboard for Leads, Invoices & Appointments',
+    title: 'BizPilot AI 2.0 — AI Business Operations Platform',
     description: 'Manage leads, appointments, invoices, reports, billing, and business profile settings with a full-stack SaaS-style dashboard.',
   },
 };
