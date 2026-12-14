@@ -60,7 +60,7 @@ export default function LoginPage() {
   const features = [
     { icon: <Sparkles className="h-5 w-5" />, text: 'AI-powered lead scoring & follow-ups' },
     { icon: <TrendingUp className="h-5 w-5" />, text: 'Smart revenue analytics & forecasting' },
-    { icon: <CheckCircle className="h-5 w-5" />, text: 'Automated appointment reminders' },
+    { icon: <CheckCircle className="h-5 w-5" />, text: '1-Click appointment reminders' },
     { icon: <Zap className="h-5 w-5" />, text: 'One-click invoice generation' },
   ];
 
@@ -82,7 +82,7 @@ export default function LoginPage() {
               BizPilot
             </span>
             <span className="px-2 py-0.5 bg-white/20 text-white text-xs font-bold rounded-md">
-              AI
+              AI 2.0
             </span>
           </div>
 

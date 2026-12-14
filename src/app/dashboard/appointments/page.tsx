@@ -172,10 +172,20 @@ export default function AppointmentsPage() {
   }
 
   async function sendReminder(id: string) {
+    const apt = appointments.find((a) => a.id === id);
+    if (!apt) return;
     try {
       const updated = await updateAppointment(id, { reminderSent: true });
       setAppointments((prev) => prev.map((a) => (a.id === id ? updated : a)));
-      showToast(`SMS Reminder simulated to ${updated.leadName} (Demo Mode)`, 'info');
+      const cleanPhone = (apt.leadPhone || '').replace(/[^0-9]/g, '');
+      const phoneWithCode = cleanPhone.length === 10 ? `91${cleanPhone}` : cleanPhone;
+      const reminderMsg = `Hi ${apt.leadName}! Reminder: You have an appointment with us on ${apt.date} at ${formatTime(apt.time)} for ${apt.service}. Please let us know if you need to reschedule. Thank you!`;
+      if (phoneWithCode) {
+        window.open(`https://wa.me/${phoneWithCode}?text=${encodeURIComponent(reminderMsg)}`, '_blank');
+        showToast(`Opening WhatsApp reminder for ${updated.leadName}...`, 'success');
+      } else {
+        showToast(`Reminder marked for ${updated.leadName}`, 'success');
+      }
     } catch (err: any) {
       showToast('Failed to send reminder', 'error');
     }

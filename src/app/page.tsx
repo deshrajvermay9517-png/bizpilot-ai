@@ -74,7 +74,7 @@ export default function LandingPage() {
       name: 'Sonia Sen',
       business: 'Glitz & Glam Salon',
       rating: 5,
-      text: 'Earlier we managed bookings on a notebook and lost track of clients. Now, BizPilot handles our calendar, sends automated reminders, and generates reviews. Highly recommended!',
+      text: 'Earlier we managed bookings on a notebook and lost track of clients. Now, BizPilot handles our calendar, makes sending 1-click reminders effortless, and tracks feedback. Highly recommended!',
     },
     {
       name: 'Amit Verma',
@@ -260,7 +260,7 @@ export default function LandingPage() {
                     <div className="h-3 w-3 rounded-full bg-amber-500" />
                     <div className="h-3 w-3 rounded-full bg-emerald-500" />
                   </div>
-                  <span className="text-xs font-semibold text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded">BizPilot AI Dashboard</span>
+                  <span className="text-xs font-semibold text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded">BizPilot AI 2.0 Dashboard</span>
                 </div>
 
                 {/* Score Circle & Sparkle */}
@@ -363,7 +363,7 @@ export default function LandingPage() {
               </div>
               <h4 className="text-xl font-bold text-slate-900 mb-3">Appointment Booking</h4>
               <p className="text-slate-600 leading-relaxed">
-                A weekly calendar view and daily schedules to organize bookings. Send automatic reminders to reduce no-shows. Easily reschedule or cancel with customer alerts.
+                A weekly calendar view and daily schedules to organize bookings. Send 1-click reminders to reduce no-shows. Easily reschedule or cancel with customer alerts.
               </p>
             </div>
 

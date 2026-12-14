@@ -284,7 +284,7 @@ export default function BillingPage() {
                     {activePlanName === 'Free'
                       ? 'Get started with basic CRM features and manual follow-ups.'
                       : activePlanName === 'Pro'
-                      ? 'Unlock automated follow-ups, AI lead scoring, and reports.'
+                      ? 'Unlock 1-click AI follow-ups, lead scoring, and reports.'
                       : 'Full AI enterprise automation dashboard and priority support.'}
                   </p>
                 </div>
