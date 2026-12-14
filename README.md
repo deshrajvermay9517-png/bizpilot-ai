@@ -62,7 +62,7 @@ BizPilot AI is architected with modern SaaS security standards:
 ## 💻 Developer Setup & Installation
 
 ### Prerequisites
-Make sure you have Node.js (version 18+ recommended) and `npm` installed.
+Make sure you have Node.js 20.16+ (but below 21) or Node.js 22.3+ and `npm` installed. The PDF parser dependency requires these Node.js versions.
 
 ### Steps
 1. **Clone the repository and install dependencies**:
@@ -86,20 +86,23 @@ Make sure you have Node.js (version 18+ recommended) and `npm` installed.
    WATSONX_PROJECT_ID=your-watsonx-project-id
    WATSONX_URL=https://your-region.ml.cloud.ibm.com
    WATSONX_MODEL_ID=your-granite-model-id
+   WATSONX_EMBEDDING_MODEL_ID=your-384-dimension-embedding-model-id
    ```
    The watsonx.ai values are placeholders until you create an IBM Cloud API key and a watsonx.ai project with an accessible Granite model. Keep these values server-side: do not prefix them with `NEXT_PUBLIC_`, commit real credentials, or share them in chat. Add the real values to your local `.env.local` and the Vercel Preview environment when configuring the integration.
 
    The authenticated `POST /api/ai/follow-up` endpoint loads the lead and optional business name/type under the signed-in user's account. Only these values are sent to watsonx.ai; customer contact details and credentials stay out of the prompt. The follow-up page calls this endpoint and lets the user review and edit drafts before copying or opening WhatsApp/email.
 
+   Ask BizPilot Phase 2 adds `POST /api/ai/documents`, which accepts multipart form data containing either a PDF `file` (max 4 MB) or `notes` text and an optional `fileName`. Apply `supabase/migrations/20261213100000_ask_bizpilot_ingestion.sql` after the Phase 1 migration. Configure `WATSONX_EMBEDDING_MODEL_ID` to an IBM embedding model that returns exactly 384 dimensions, matching the existing pgvector column. The route stores the original privately, extracts page-aware text chunks, generates embeddings server-side, and saves owner-scoped rows. It does not expose a chat/retrieval API yet.
+
 ### Ask BizPilot (phased rollout)
 Ask BizPilot is being added in phases:
-1. **Foundation (current):** private PDF storage, owner-scoped document/chunk tables, RLS, and pgvector cosine index. Apply `supabase/migrations/20261213090000_ask_bizPilot_foundation.sql` to your Supabase project. Embeddings use 384 dimensions; the ingestion phase must use a compatible multilingual embedding model.
-2. **Document ingestion:** authenticated PDF upload, text extraction, chunking, and server-side embedding generation.
+1. **Foundation (complete):** private PDF storage, owner-scoped document/chunk tables, RLS, and pgvector cosine index. Applied via `supabase/migrations/20261213090000_ask_bizpilot_foundation.sql`. Embeddings use 384 dimensions; ingestion requires a compatible embedding model.
+2. **Document ingestion (current):** authenticated PDF/notes upload, text extraction, chunking, and server-side embedding generation. Apply `supabase/migrations/20261213100000_ask_bizpilot_ingestion.sql`.
 3. **Document Q&A:** retrieve only the signed-in user's relevant chunks and generate answers with document/page citations.
 4. **Live business data:** expose a bounded set of authenticated read-only lead, invoice, and sales summaries to the assistant; never execute model-generated SQL.
 5. **Ask BizPilot UI and hardening:** add chat/upload screens, source previews, limits, and end-to-end verification.
 
-Phase 1 creates storage/database security only; it does not yet add an upload screen, chat endpoint, or live watsonx calls.
+Phase 1 creates the storage/database foundation. Phase 2 adds a server-side document/notes ingestion API; the upload screen, retrieval/chat endpoint, and live business-data assistant remain future phases.
 
 3. **Run Development Server**:
    ```bash
