@@ -24,6 +24,75 @@ export class WatsonxProviderError extends Error {
   }
 }
 
+export async function generateGroundedAnswer(
+  prompt: string,
+  config: WatsonxConfig,
+  fetcher: typeof fetch = fetch
+): Promise<string> {
+  const tokenResponse = await request(fetcher, 'https://iam.cloud.ibm.com/identity/token', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({
+      grant_type: 'urn:ibm:params:oauth:grant-type:apikey',
+      apikey: config.apiKey,
+    }),
+  });
+  if (!tokenResponse.ok) throw new WatsonxProviderError('IBM Cloud authentication failed.');
+
+  const tokenPayload = await readJson(tokenResponse);
+  if (
+    typeof tokenPayload !== 'object' ||
+    tokenPayload === null ||
+    !('access_token' in tokenPayload) ||
+    typeof tokenPayload.access_token !== 'string'
+  ) {
+    throw new WatsonxProviderError('IBM Cloud returned an invalid authentication response.');
+  }
+
+  const generationResponse = await request(
+    fetcher,
+    `${config.url}/ml/v1/text/generation?version=2023-05-29`,
+    {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${tokenPayload.access_token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        model_id: config.modelId,
+        project_id: config.projectId,
+        input: prompt,
+        parameters: {
+          decoding_method: 'greedy',
+          max_new_tokens: 900,
+          min_new_tokens: 1,
+          repetition_penalty: 1.05,
+        },
+      }),
+    }
+  );
+  if (!generationResponse.ok) {
+    throw new WatsonxProviderError('IBM watsonx.ai grounded answer generation failed.');
+  }
+
+  const generationPayload = await readJson(generationResponse);
+  if (
+    typeof generationPayload !== 'object' ||
+    generationPayload === null ||
+    !('results' in generationPayload) ||
+    !Array.isArray(generationPayload.results)
+  ) {
+    throw new WatsonxProviderError('IBM watsonx.ai returned an invalid generation response.');
+  }
+
+  const generatedText = generationPayload.results[0]?.generated_text;
+  if (typeof generatedText !== 'string' || !generatedText.trim()) {
+    throw new WatsonxProviderError('IBM watsonx.ai returned an empty grounded answer.');
+  }
+
+  return generatedText;
+}
+
 export function loadWatsonxConfig(
   env: Record<string, string | undefined> = process.env
 ): WatsonxConfig | null {
