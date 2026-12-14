@@ -1,129 +1,162 @@
 # BizPilot AI 2.0
 
-**AI-assisted business operations for local service businesses.** Manage leads, appointments, invoices, and reviews, then ask grounded questions across your business records and private knowledge base.
+[![Next.js](https://img.shields.io/badge/Next.js-16-black?logo=next.js)](https://nextjs.org/)
+[![TypeScript](https://img.shields.io/badge/TypeScript-5-blue?logo=typescript)](https://www.typescriptlang.org/)
+[![Supabase](https://img.shields.io/badge/Supabase-Postgres%20%2B%20Auth-3ecf8e?logo=supabase)](https://supabase.com/)
+[![Google Gemini API](https://img.shields.io/badge/AI-Google%20Gemini-4285F4?logo=googlegemini&logoColor=white)](https://ai.google.dev/gemini-api/docs)
+[![pgvector](https://img.shields.io/badge/Search-pgvector%20384d-5b4fc4)](https://github.com/pgvector/pgvector)
 
-Live demo: [bizpilot-ai-ten.vercel.app](https://bizpilot-ai-ten.vercel.app)
+**Automate Leads, Bookings & Payments with AI Operations**
 
-## What it includes
+🔗 **Live Demo:** [https://bizpilot-ai-ten.vercel.app](https://bizpilot-ai-ten.vercel.app)
 
-- Lead CRM, appointments, invoices, reviews, reports, and subscription screens.
-- Google Gemini follow-up drafts and Ask BizPilot business chat, with Gemini embeddings for document retrieval.
-- Private PDF and notes ingestion with page-aware chunk citations.
-- Owner-scoped lead, invoice, and revenue summaries in chat answers.
-- Responsive dashboard navigation and knowledge base management at `/dashboard/ask`.
+BizPilot AI is a unified business operations platform for local service businesses such as tutoring centers, salons, cleaning agencies, and local contractors. It brings lead tracking, calendar scheduling, invoice collection, and customer feedback into one responsive dashboard. **BizPilot AI 2.0** adds Ask BizPilot, a grounded assistant that can answer questions using a signed-in owner's business records and uploaded knowledge sources.
 
-## Architecture
+---
+
+## 📸 Screenshots
+
+| Landing Page Hero | Owner Analytics Dashboard |
+|---|---|
+| ![Landing Page Hero](./screenshots/landing-page-hero.jpeg) | ![Owner Dashboard](./screenshots/owner-dashboard.jpeg) |
+
+| Lead CRM & Detail Panel | Razorpay Checkout (Test Mode) |
+|---|---|
+| ![Lead CRM Detail Panel](./screenshots/lead-crm-detail-panel.jpeg) | ![Razorpay Checkout Test Mode](./screenshots/razorpay-checkout.jpeg) |
+
+### Ask BizPilot · Knowledge Base and Grounded Chat
+
+![Ask BizPilot knowledge base upload, source list, and grounded business chat](./screenshots/ask-bizpilot-dashboard.png)
+
+---
+
+## ⚡ Key Features
+
+1. **Operations Landing Page**: Product suites, business use cases, FAQs, and subscription plans connected to legal information.
+2. **Interactive Onboarding Wizard**: Configure business preferences, payment methods, working hours, and goals with saved state.
+3. **Owner Dashboard**: View outstanding invoices, conversion rates, upcoming appointments, recent leads, and revenue trends.
+4. **Lead CRM**: Search and filter leads, view lead histories, and prepare personalized follow-up messages.
+5. **AI Follow-up Generator**: Generate reviewable messages in English or Hinglish with professional, friendly, short, or persuasive tones.
+6. **Ask BizPilot RAG Q&A**: Ask questions about uploaded PDFs and text notes as well as your leads, invoices, and revenue metrics. Answers include source citations and supporting metric badges.
+7. **Private Knowledge Base**: Upload PDF documents or plain text notes; the service extracts content, creates chunks and embeddings, and lists each source's processing status.
+8. **384-Dimensional Vector Search**: Store Gemini embeddings in PostgreSQL `pgvector(384)` and retrieve relevant chunks with cosine distance for each signed-in owner's question.
+9. **Appointment Scheduler**: Manage weekly and daily bookings and track pending, confirmed, cancelled, and completed appointments.
+10. **Automated Invoices**: Create and track invoices, filter by payment status, and generate UPI payment links.
+11. **Testimonial Pipeline**: Collect customer feedback and display saved reviews on the public landing page.
+12. **Real-time Reports**: Summarize leads, conversion, balances, and monthly growth.
+13. **Billing & Subscriptions**: Explore subscription tiers with Razorpay Test Mode checkout.
+14. **Responsive Dashboard**: Use the application on desktop, tablet, or mobile.
+
+---
+
+## 🧠 BizPilot AI 2.0 Architecture
+
+Ask BizPilot combines Gemini generation with a retrieval-augmented generation (RAG) pipeline. Business records and knowledge sources are fetched through the authenticated user's Supabase session; the answer is composed from this context, and citation metadata is mapped back to retrieved source chunks.
 
 ```mermaid
 flowchart LR
-  UI[Next.js dashboard] -->|Bearer Supabase session| API[Authenticated API routes]
-  API -->|PDF or notes| INGEST[Document ingestion]
-  INGEST -->|Original file| STORE[(Private Supabase Storage)]
-  INGEST -->|Text chunks + 384d embeddings| DB[(Supabase Postgres + pgvector)]
-  INGEST -->|Document embeddings| GEMINI[Google Gemini API]
-  API -->|Question embedding| GEMINI
-  API -->|match_knowledge_chunks RPC| DB
-  API -->|Owner-scoped leads + invoices| DB
-  API -->|Grounded prompt| GEMINI
-  GEMINI -->|Answer + citation indexes| API
-  API -->|Answer, source citations, metrics| UI
+    U[Signed-in dashboard] --> API[Authenticated Next.js API routes]
+    API -->|PDF or notes| ING[Extract and chunk]
+    ING --> EMB[Gemini embeddings · 384 dimensions]
+    EMB --> DB[(Supabase Postgres · pgvector)]
+    API -->|Question embedding| EMB
+    API -->|Cosine similarity RPC| DB
+    API -->|Owner-scoped leads and invoices| DB
+    DB --> CTX[Retrieved chunks and business metrics]
+    CTX --> GEN[Google Gemini generateContent]
+    GEN --> RESP[Answer, citations, supporting metrics]
+    RESP --> U
 ```
 
-### Ask BizPilot RAG flow
+1. The authenticated dashboard sends a question or a PDF/text upload to a server-side route.
+2. Uploads are parsed into page-aware chunks and embedded with the configured Gemini embedding model at **384 dimensions**.
+3. Supabase stores document metadata, private source files, chunks, and vectors. Row-Level Security (RLS) and the retrieval RPC scope access to the authenticated owner.
+4. For a question, the route embeds the query, retrieves the closest chunks by cosine similarity, and loads that owner's leads and invoices to calculate supporting metrics.
+5. The server builds a grounded prompt for Gemini and returns the answer, source citations, and supporting metrics as JSON. The UI renders citations and metric badges beneath the response.
 
-1. The signed-in owner uploads a PDF or plain text notes in the dashboard. The authenticated `POST /api/ai/documents` route validates the input, extracts and chunks text, and creates 384-dimension embeddings with the configured Gemini embedding model.
-2. The original file is stored in the private `bizpilot-knowledge` bucket. The document and chunks are stored in `public.knowledge_documents` and `public.knowledge_chunks`; vectors use `extensions.vector(384)`.
-3. On `POST /api/ai/ask`, the route embeds the question and calls `public.match_knowledge_chunks`. The RPC sorts by cosine distance, joins the source filename/page metadata, and is restricted to the authenticated owner through `auth.uid()`, invoker permissions, and RLS.
-4. The route embeds each question with the retrieval-query task type, reads that owner's leads and invoices through the same bearer-authenticated Supabase client, calculates business metrics server-side, and sends bounded records plus retrieved document evidence to Gemini.
-5. Gemini returns an answer and citation indexes. The server maps only valid indexes back to retrieved source chunks and returns `{ answer, citations, supportingMetrics }` to the UI.
+---
 
-Retrieved text and business records are treated as untrusted prompt context. The model cannot execute SQL; chat queries use fixed, read-only Supabase operations. Business metrics are calculated in application code and returned alongside the answer.
+## 🛠️ Tech Stack
 
-## Stack
+* **Frontend Framework**: [Next.js 16](https://nextjs.org/) App Router and [React 19](https://react.dev/)
+* **Programming Language**: [TypeScript](https://www.typescriptlang.org/)
+* **Database, Auth & Storage**: [Supabase](https://supabase.com/) with PostgreSQL, Auth, Storage, and owner-scoped RLS
+* **Vector Retrieval**: [pgvector](https://github.com/pgvector/pgvector) with 384-dimensional embeddings and cosine similarity
+* **Text Generation & Embeddings**: [Google Gemini API](https://ai.google.dev/gemini-api/docs), configured with `GEMINI_API_KEY`
+* **Payments**: [Razorpay API](https://razorpay.com/) (Test Mode checkout and verification)
+* **Styling & Theme**: Tailwind CSS v4 with custom theme tokens and micro-animations
+* **Icons**: Lucide React
+* **Charts**: Recharts
 
-- [Next.js 16](https://nextjs.org/) App Router, React 19, and TypeScript.
-- Tailwind CSS 4 and Lucide React.
-- Supabase Auth, Postgres, private Storage, and row-level security.
-- PostgreSQL `pgvector` with a 384-dimension cosine index.
-- Google Gemini API text generation (`GEMINI_MODEL_ID`) and 384-dimension embeddings (`GEMINI_EMBEDDING_MODEL_ID`).
-- Optional IBM watsonx.ai fallback when `GEMINI_API_KEY` is unset.
-- Razorpay test-mode checkout flows.
+---
 
-## Local setup
+## 🔒 Production Safety & Security Notes
 
-### Requirements
+* **Owner-scoped access**: Authenticated requests use the user's Supabase session; RLS policies protect private business data and knowledge sources.
+* **Server-side AI credentials**: Keep `GEMINI_API_KEY` in server environment variables. Do not expose it through a `NEXT_PUBLIC_` variable or commit secrets.
+* **Grounded citations**: Citation IDs and snippets are derived from retrieved chunks; the assistant is instructed to use supplied source and business context when answering.
+* **Payment verification**: Payment verification uses a server-side HMAC-SHA256 signature with the merchant secret.
+* **Test payments**: The documented Razorpay flow uses Test Mode; it does not collect real payments.
+* **Vector compatibility**: Stored vectors must be generated by the same embedding model family used for query vectors. Re-embed existing chunks when changing embedding models; matching dimensions alone do not make vector spaces compatible.
 
-- Node.js `20.16+` and below `21`, or Node.js `22.3+`.
-- npm.
-- A Supabase project and a Google AI Studio Gemini API key. IBM watsonx.ai credentials are optional if you need the fallback provider.
+---
 
-### Install and configure
+## 💻 Developer Setup & Installation
 
-```bash
-npm install
-cp .env.example .env.local
-```
+### Prerequisites
 
-Set the values in `.env.local`:
+Install Node.js `20.16+` (below `21`) or `22.3+`, npm, and a Supabase project with the required database and Storage migrations applied.
 
-```env
-NEXT_PUBLIC_SUPABASE_URL=https://your-project.supabase.co
-NEXT_PUBLIC_SUPABASE_ANON_KEY=your-supabase-anon-key
+### Steps
 
-NEXT_PUBLIC_RAZORPAY_KEY_ID=rzp_test_your_key_id
-RAZORPAY_KEY_SECRET=your-razorpay-key-secret
-RAZORPAY_WEBHOOK_SECRET=your-razorpay-webhook-secret
+1. **Install dependencies**:
 
-GEMINI_API_KEY=your-google-ai-studio-api-key
-GEMINI_MODEL_ID=gemini-2.5-flash
-GEMINI_EMBEDDING_MODEL_ID=gemini-embedding-001
+   ```bash
+   npm install
+   ```
 
-# Optional IBM watsonx.ai fallback if you do not set GEMINI_API_KEY
-WATSONX_API_KEY=your-ibm-cloud-api-key
-WATSONX_PROJECT_ID=your-watsonx-project-id
-WATSONX_URL=https://your-region.ml.cloud.ibm.com
-WATSONX_MODEL_ID=your-granite-generation-model-id
-WATSONX_EMBEDDING_MODEL_ID=your-384-dimension-embedding-model-id
-```
+2. **Configure environment variables**. Copy `.env.example` to `.env.local` at the project root:
 
-When `GEMINI_API_KEY` is set, Gemini is used for both text generation and embeddings. `GEMINI_MODEL_ID` and `GEMINI_EMBEDDING_MODEL_ID` can override the defaults. Without a Gemini key, configured watsonx.ai credentials remain available as a fallback. Keep Gemini, IBM, and Razorpay secrets server-side; do not add the `NEXT_PUBLIC_` prefix or commit real credentials.
+   ```bash
+   cp .env.example .env.local
+   ```
 
-Google retired `text-embedding-004` on January 14, 2026. The default embedding model is therefore `gemini-embedding-001`, which supports output dimensionality 384 and the required retrieval task types. Google also deprecated `gemini-2.5-flash`; requests using the requested default model ID are automatically routed to `gemini-3.5-flash-lite`. Set `GEMINI_MODEL_ID` to a current model to select it directly. See Google's [model deprecations](https://ai.google.dev/gemini-api/docs/deprecations) and [embedding guide](https://ai.google.dev/gemini-api/docs/embeddings).
+   Set the Supabase project credentials, a server-side Gemini API key, and any Razorpay Test Mode credentials you use:
 
-**Embedding migration:** vectors made previously with watsonx.ai are not interchangeable with Gemini vectors, even though both can be stored in the same 384-dimension column. Re-embed existing knowledge chunks with Gemini before relying on Ask BizPilot retrieval; keep each document's stored vectors and query vectors on the same provider/model/task configuration.
+   ```env
+   NEXT_PUBLIC_SUPABASE_URL=https://your-project.supabase.co
+   NEXT_PUBLIC_SUPABASE_ANON_KEY=your-supabase-anon-key
 
-### Apply the Supabase migrations
+   GEMINI_API_KEY=your-gemini-api-key
+   GEMINI_MODEL_ID=gemini-2.5-flash
+   GEMINI_EMBEDDING_MODEL_ID=gemini-embedding-001
 
-Apply these SQL migrations in order to the Supabase project:
+   NEXT_PUBLIC_RAZORPAY_KEY_ID=rzp_test_your_key_id
+   RAZORPAY_KEY_SECRET=your_razorpay_key_secret
+   RAZORPAY_WEBHOOK_SECRET=your_razorpay_webhook_secret
+   ```
 
-1. `supabase/migrations/20261213090000_ask_bizpilot_foundation.sql` — private bucket, document/chunk tables, RLS, and vector index.
-2. `supabase/migrations/20261213100000_ask_bizpilot_ingestion.sql` — text-note support and authenticated inserts.
-3. `supabase/migrations/20261213110000_ask_bizpilot_retrieval.sql` — owner-scoped `match_knowledge_chunks` RPC.
+   `GEMINI_MODEL_ID` and `GEMINI_EMBEDDING_MODEL_ID` are optional model overrides; the values above are the application defaults. The embedding integration requests 384 output dimensions to match the database vector column.
 
-The app also uses the existing profile, leads, invoices, appointments, billing, and review tables. Apply those project migrations as appropriate for a new Supabase project.
+3. **Apply Supabase migrations** from `supabase/migrations/` to your project, including the Ask BizPilot foundation, ingestion, and retrieval migrations. Apply the existing CRM, invoice, profile, appointment, billing, and review migrations required by the features you enable. Confirm that the private knowledge Storage bucket and its owner policies are present.
 
-### Run locally
+4. **Run the development server**:
 
-```bash
-npm run dev
-```
+   ```bash
+   npm run dev
+   ```
 
-Open [http://localhost:3000](http://localhost:3000), sign in, and go to **Ask BizPilot** in the dashboard sidebar. Add PDFs (up to 4 MB) or plain text notes, then ask questions about your sources, leads, invoices, and revenue.
+   Open [http://localhost:3000](http://localhost:3000) in your browser and visit `/dashboard/ask` after signing in.
 
-## Verification
+5. **Run tests and build**:
 
-```bash
-npm test
-npm run build
-```
+   ```bash
+   npm test
+   npm run build
+   ```
 
-The test suite covers document ingestion, Gemini and watsonx configuration/generation, 384-dimension embeddings, vector retrieval, metric aggregation, prompt grounding, and citation validation.
+---
 
-## Security and data handling
+## ⚙️ Current Status
 
-- Dashboard routes require a Supabase-authenticated session. AI API calls carry that session as a bearer token.
-- Knowledge documents and chunks use owner-scoped RLS. The vector RPC is `SECURITY INVOKER`, checks `auth.uid()`, returns ready documents only, and limits matches.
-- Source files are held in a private Storage bucket with user-folder policies.
-- Leads and invoices are queried with both the authenticated bearer token and the owner's `user_id`; only bounded record summaries are included in the AI context.
-- The model receives no credentials and cannot run generated SQL. Citation records are resolved from retrieved rows on the server.
-- Razorpay is configured for test mode in the sample setup. Do not use test keys for real payments.
+BizPilot AI 2.0 includes the CRM, scheduling, invoicing, reporting, AI follow-up, and Ask BizPilot knowledge Q&A experiences. Supabase and Gemini credentials are required to use authenticated data and AI features. Payment processing is configured for Razorpay Test Mode.
