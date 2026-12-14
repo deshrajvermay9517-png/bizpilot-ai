@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   generateEmbeddings,
+  loadEmbeddingConfig,
   KNOWLEDGE_EMBEDDING_DIMENSIONS,
   loadWatsonxEmbeddingConfig,
   WatsonxEmbeddingError,
@@ -35,6 +36,77 @@ test('embedding configuration requires a secure IBM endpoint and model', () => {
     })?.modelId,
     config.modelId
   );
+});
+
+test('Gemini embedding configuration wins when a Gemini key is set', () => {
+  assert.deepEqual(
+    loadEmbeddingConfig({ GEMINI_API_KEY: ' gemini-key ' }),
+    { provider: 'gemini', apiKey: 'gemini-key', modelId: 'gemini-embedding-001' }
+  );
+  assert.deepEqual(
+    loadEmbeddingConfig({ GEMINI_API_KEY: 'gemini-key', GEMINI_EMBEDDING_MODEL_ID: 'models/gemini-embedding-2' }),
+    { provider: 'gemini', apiKey: 'gemini-key', modelId: 'gemini-embedding-2' }
+  );
+  assert.equal(loadEmbeddingConfig({ GEMINI_API_KEY: 'key', GEMINI_EMBEDDING_MODEL_ID: '../bad' }), null);
+});
+
+test('Gemini batch embeddings request 384 dimensions and normalize retrieval vectors', async () => {
+  let requestUrl = '';
+  let requestBody: Record<string, unknown> | undefined;
+  let requestHeaders: Headers | undefined;
+  const fetcher: typeof fetch = async (url, init) => {
+    requestUrl = String(url);
+    requestBody = JSON.parse(String(init?.body));
+    requestHeaders = new Headers(init?.headers);
+    assert.ok(requestBody);
+    const requests = requestBody.requests as Record<string, unknown>[];
+    return Response.json({
+      embeddings: requests.map((_, index) => ({
+        values: Array.from({ length: KNOWLEDGE_EMBEDDING_DIMENSIONS }, () => index + 1),
+      })),
+    });
+  };
+
+  const embeddings = await generateEmbeddings(
+    ['first document chunk', 'second document chunk'],
+    { provider: 'gemini', apiKey: 'secret-key', modelId: 'gemini-embedding-001' },
+    fetcher
+  );
+
+  assert.equal(requestUrl, 'https://generativelanguage.googleapis.com/v1beta/models/gemini-embedding-001:batchEmbedContents');
+  assert.equal(requestHeaders?.get('x-goog-api-key'), 'secret-key');
+  assert.equal(requestBody?.requests && (requestBody.requests as Record<string, unknown>[]).length, 2);
+  const firstRequest = (requestBody?.requests as Record<string, unknown>[])[0];
+  assert.equal(firstRequest.model, 'models/gemini-embedding-001');
+  assert.equal(firstRequest.outputDimensionality, KNOWLEDGE_EMBEDDING_DIMENSIONS);
+  assert.equal(firstRequest.taskType, 'RETRIEVAL_DOCUMENT');
+  assert.equal(embeddings.length, 2);
+  assert.equal(embeddings[0].length, KNOWLEDGE_EMBEDDING_DIMENSIONS);
+  assert.ok(Math.abs(Math.hypot(...embeddings[0]) - 1) < 1e-10);
+});
+
+test('Gemini query embeddings use embedContent with the retrieval query task', async () => {
+  let requestUrl = '';
+  let requestBody: Record<string, unknown> | undefined;
+  const fetcher: typeof fetch = async (url, init) => {
+    requestUrl = String(url);
+    requestBody = JSON.parse(String(init?.body));
+    return Response.json({
+      embedding: { values: Array.from({ length: KNOWLEDGE_EMBEDDING_DIMENSIONS }, (_, index) => index + 1) },
+    });
+  };
+
+  const embeddings = await generateEmbeddings(
+    ['How much revenue did I collect?'],
+    { provider: 'gemini', apiKey: 'key', modelId: 'gemini-embedding-001' },
+    fetcher,
+    'RETRIEVAL_QUERY'
+  );
+
+  assert.equal(requestUrl, 'https://generativelanguage.googleapis.com/v1beta/models/gemini-embedding-001:embedContent');
+  assert.equal(requestBody?.outputDimensionality, KNOWLEDGE_EMBEDDING_DIMENSIONS);
+  assert.equal(requestBody?.taskType, 'RETRIEVAL_QUERY');
+  assert.equal(embeddings[0].length, KNOWLEDGE_EMBEDDING_DIMENSIONS);
 });
 
 test('embeddings authenticate, batch inputs, and enforce the pgvector dimension', async () => {

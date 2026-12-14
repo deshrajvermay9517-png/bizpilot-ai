@@ -10,8 +10,8 @@ import {
 } from '@/lib/document-ingestion';
 import {
   generateEmbeddings,
-  loadWatsonxEmbeddingConfig,
-  WatsonxEmbeddingError,
+  loadEmbeddingConfig,
+  EmbeddingProviderError,
 } from '@/lib/watsonx-embeddings';
 
 export const runtime = 'nodejs';
@@ -157,7 +157,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Authentication required.' }, { status: 401 });
   }
 
-  const embeddingConfig = loadWatsonxEmbeddingConfig();
+  const embeddingConfig = loadEmbeddingConfig();
   if (!embeddingConfig) {
     return NextResponse.json(
       { error: 'Document embeddings are not configured on the server.' },
@@ -203,7 +203,7 @@ export async function POST(request: Request) {
       embeddingConfig
     );
     if (embeddings.length !== chunks.length) {
-      throw new WatsonxEmbeddingError('Embedding count did not match the document chunks.');
+      throw new EmbeddingProviderError('Embedding count did not match the document chunks.');
     }
 
     const documentId = randomUUID();
@@ -272,7 +272,7 @@ export async function POST(request: Request) {
       { status: 201 }
     );
   } catch (error) {
-    if (error instanceof WatsonxEmbeddingError) {
+    if (error instanceof EmbeddingProviderError) {
       console.error('Ask BizPilot embedding generation failed:', error.message);
       return NextResponse.json(
         { error: 'Could not create document embeddings. Please check the configured model.' },

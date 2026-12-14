@@ -9,14 +9,14 @@ import {
   type LeadMetricRow,
 } from '@/lib/ask-bizpilot';
 import {
+  AIProviderError,
   generateGroundedAnswer,
-  loadWatsonxConfig,
-  WatsonxProviderError,
+  loadTextGenerationConfig,
 } from '@/lib/watsonx';
 import {
   generateEmbeddings,
-  loadWatsonxEmbeddingConfig,
-  WatsonxEmbeddingError,
+  loadEmbeddingConfig,
+  EmbeddingProviderError,
 } from '@/lib/watsonx-embeddings';
 
 export const runtime = 'nodejs';
@@ -195,9 +195,9 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Authentication required.' }, { status: 401 });
   }
 
-  const embeddingConfig = loadWatsonxEmbeddingConfig();
-  const watsonxConfig = loadWatsonxConfig();
-  if (!embeddingConfig || !watsonxConfig) {
+  const embeddingConfig = loadEmbeddingConfig();
+  const textGenerationConfig = loadTextGenerationConfig();
+  if (!embeddingConfig || !textGenerationConfig) {
     return NextResponse.json(
       { error: 'Ask BizPilot AI is not configured on the server.' },
       { status: 503 }
@@ -206,9 +206,9 @@ export async function POST(request: Request) {
 
   let embeddings: number[][];
   try {
-    embeddings = await generateEmbeddings([question], embeddingConfig);
+    embeddings = await generateEmbeddings([question], embeddingConfig, fetch, 'RETRIEVAL_QUERY');
   } catch (error) {
-    if (error instanceof WatsonxEmbeddingError) {
+    if (error instanceof EmbeddingProviderError) {
       console.error('Ask BizPilot query embedding failed:', error.message);
       return NextResponse.json({ error: 'Could not prepare your question for search.' }, { status: 502 });
     }
@@ -231,7 +231,7 @@ export async function POST(request: Request) {
       metrics,
       summarizeBusinessRecords(businessData)
     );
-    const generatedText = await generateGroundedAnswer(prompt, watsonxConfig);
+    const generatedText = await generateGroundedAnswer(prompt, textGenerationConfig);
     const groundedAnswer = parseGroundedAnswer(generatedText, chunks);
 
     return NextResponse.json({
@@ -240,7 +240,7 @@ export async function POST(request: Request) {
       supportingMetrics: metrics,
     });
   } catch (error) {
-    if (error instanceof WatsonxProviderError) {
+    if (error instanceof AIProviderError) {
       console.error('Ask BizPilot generation failed:', error.message);
       return NextResponse.json(
         { error: 'AI could not answer right now. Please try again.' },

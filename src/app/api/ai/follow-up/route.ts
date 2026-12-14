@@ -1,9 +1,9 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import {
+  AIProviderError,
   generateFollowUpMessage,
-  loadWatsonxConfig,
-  WatsonxProviderError,
+  loadTextGenerationConfig,
   type FollowUpChannel,
   type FollowUpTone,
 } from '@/lib/watsonx';
@@ -98,8 +98,8 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Unable to load your business profile.' }, { status: 500 });
   }
 
-  const watsonxConfig = loadWatsonxConfig();
-  if (!watsonxConfig) {
+  const textGenerationConfig = loadTextGenerationConfig();
+  if (!textGenerationConfig) {
     return NextResponse.json(
       { error: 'AI message generation is not configured on the server.' },
       { status: 503 }
@@ -116,12 +116,12 @@ export async function POST(request: Request) {
         tone: body.tone,
         channel: body.channel,
       },
-      watsonxConfig
+      textGenerationConfig
     );
     return NextResponse.json({ message });
   } catch (error) {
-    if (error instanceof WatsonxProviderError) {
-      console.error('watsonx.ai follow-up failed:', error.message);
+    if (error instanceof AIProviderError) {
+      console.error('AI follow-up failed:', error.message);
       return NextResponse.json(
         { error: 'AI could not generate a message right now. Please try again.' },
         { status: 502 }

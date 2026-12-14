@@ -17,7 +17,26 @@ export interface WatsonxConfig {
   modelId: string;
 }
 
-export class WatsonxProviderError extends Error {
+export interface GeminiTextConfig {
+  provider: 'gemini';
+  apiKey: string;
+  modelId: string;
+}
+
+export type TextGenerationConfig = WatsonxConfig | GeminiTextConfig;
+
+function isGeminiTextConfig(config: TextGenerationConfig): config is GeminiTextConfig {
+  return 'provider' in config && config.provider === 'gemini';
+}
+
+export class AIProviderError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'AIProviderError';
+  }
+}
+
+export class WatsonxProviderError extends AIProviderError {
   constructor(message: string) {
     super(message);
     this.name = 'WatsonxProviderError';
@@ -26,9 +45,18 @@ export class WatsonxProviderError extends Error {
 
 export async function generateGroundedAnswer(
   prompt: string,
-  config: WatsonxConfig,
+  config: TextGenerationConfig,
   fetcher: typeof fetch = fetch
 ): Promise<string> {
+  if (isGeminiTextConfig(config)) {
+    return generateGeminiText(
+      prompt,
+      config,
+      { maxOutputTokens: 900, temperature: 0.2, responseMimeType: 'application/json' },
+      fetcher
+    );
+  }
+
   const tokenResponse = await request(fetcher, 'https://iam.cloud.ibm.com/identity/token', {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
@@ -128,6 +156,19 @@ export function loadWatsonxConfig(
   }
 }
 
+export function loadTextGenerationConfig(
+  env: Record<string, string | undefined> = process.env
+): TextGenerationConfig | null {
+  const apiKey = env.GEMINI_API_KEY?.trim();
+  if (apiKey) {
+    const modelId = (env.GEMINI_MODEL_ID?.trim() || 'gemini-2.5-flash').replace(/^models\//, '');
+    if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(modelId)) return null;
+    return { provider: 'gemini', apiKey, modelId };
+  }
+
+  return loadWatsonxConfig(env);
+}
+
 function cleanValue(value: string): string {
   return value.replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, 120);
 }
@@ -174,7 +215,11 @@ function buildPrompt(input: FollowUpInput): string {
   ].join('\n');
 }
 
-function normalizeGeneratedText(text: string, channel: FollowUpChannel): string {
+function normalizeGeneratedText(
+  text: string,
+  channel: FollowUpChannel,
+  providerName = 'IBM watsonx.ai'
+): string {
   let normalized = text
     .replace(/^\uFEFF/, '')
     .replace(/\r\n?/g, '\n')
@@ -188,15 +233,15 @@ function normalizeGeneratedText(text: string, channel: FollowUpChannel): string 
     .trim();
 
   if (normalized.length > channelLimits[channel].characters) {
-    throw new WatsonxProviderError('IBM watsonx.ai returned a message that was too long.');
+    throw new AIProviderError(`${providerName} returned a message that was too long.`);
   }
 
   if (!normalized) {
-    throw new WatsonxProviderError('IBM watsonx.ai returned an empty message.');
+    throw new AIProviderError(`${providerName} returned an empty message.`);
   }
 
   if (channel === 'email' && !/^Subject:\s*\S+[^\n]*\n\n\S/i.test(normalized)) {
-    throw new WatsonxProviderError('IBM watsonx.ai returned an email without a subject and body.');
+    throw new AIProviderError(`${providerName} returned an email without a subject and body.`);
   }
 
   return normalized;
@@ -226,11 +271,91 @@ async function readJson(response: Response): Promise<unknown> {
   }
 }
 
+interface GeminiGenerationOptions {
+  maxOutputTokens: number;
+  temperature: number;
+  responseMimeType?: 'application/json';
+}
+
+async function generateGeminiText(
+  prompt: string,
+  config: GeminiTextConfig,
+  options: GeminiGenerationOptions,
+  fetcher: typeof fetch
+): Promise<string> {
+  let response: Response;
+  try {
+    response = await fetcher(
+      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(config.modelId)}:generateContent`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-goog-api-key': config.apiKey,
+        },
+        body: JSON.stringify({
+          contents: [{ role: 'user', parts: [{ text: prompt }] }],
+          generationConfig: {
+            maxOutputTokens: options.maxOutputTokens,
+            temperature: options.temperature,
+            ...(options.responseMimeType ? { responseMimeType: options.responseMimeType } : {}),
+          },
+        }),
+        cache: 'no-store',
+        signal: AbortSignal.timeout(20_000),
+      }
+    );
+  } catch {
+    throw new AIProviderError('Google Gemini could not be reached.');
+  }
+
+  if (!response.ok) throw new AIProviderError('Google Gemini content generation failed.');
+
+  let payload: unknown;
+  try {
+    payload = await response.json();
+  } catch {
+    throw new AIProviderError('Google Gemini returned an invalid generation response.');
+  }
+
+  if (typeof payload !== 'object' || payload === null || !('candidates' in payload) || !Array.isArray(payload.candidates)) {
+    throw new AIProviderError('Google Gemini returned an invalid generation response.');
+  }
+  const candidate = payload.candidates[0];
+  if (typeof candidate !== 'object' || candidate === null || !('content' in candidate)) {
+    throw new AIProviderError('Google Gemini returned an empty response.');
+  }
+  const content = candidate.content;
+  if (typeof content !== 'object' || content === null || !('parts' in content) || !Array.isArray(content.parts)) {
+    throw new AIProviderError('Google Gemini returned an empty response.');
+  }
+  const generatedText = content.parts
+    .map((part: unknown) =>
+      typeof part === 'object' && part !== null && 'text' in part && typeof part.text === 'string'
+        ? part.text
+        : ''
+    )
+    .join('')
+    .trim();
+  if (!generatedText) throw new AIProviderError('Google Gemini returned an empty response.');
+  return generatedText;
+}
+
 export async function generateFollowUpMessage(
   input: FollowUpInput,
-  config: WatsonxConfig,
+  config: TextGenerationConfig,
   fetcher: typeof fetch = fetch
 ): Promise<string> {
+  if (isGeminiTextConfig(config)) {
+    const generatedText = await generateGeminiText(
+      buildPrompt(input),
+      config,
+      { maxOutputTokens: channelLimits[input.channel].tokens, temperature: 0.5 },
+      fetcher
+    );
+    return normalizeGeneratedText(generatedText, input.channel, 'Google Gemini');
+  }
+
   const tokenResponse = await request(
     fetcher,
     'https://iam.cloud.ibm.com/identity/token',
