@@ -53,7 +53,6 @@ export const TONE_OPTIONS: ToneOption[] = [
 export const NAV_ITEMS = [
   { href: '/dashboard', label: 'Dashboard', icon: 'LayoutDashboard' },
   { href: '/dashboard/leads', label: 'Leads', icon: 'Users' },
-  { href: '/dashboard/follow-ups', label: 'Follow-ups', icon: 'MessageSquare' },
   { href: '/dashboard/appointments', label: 'Appointments', icon: 'Calendar' },
   { href: '/dashboard/invoices', label: 'Invoices', icon: 'Receipt' },
   { href: '/dashboard/reviews', label: 'Reviews', icon: 'Star' },
