@@ -3,6 +3,41 @@ import { type Appointment, type Invoice, type Lead } from './types';
 import { formatCurrency } from './utils';
 
 export type HeaderSearchCategory = 'page' | 'lead' | 'invoice' | 'appointment';
+export type SearchRecordCategory = 'leads' | 'invoices' | 'appointments';
+
+export const SEARCH_RECORD_CATEGORIES: readonly SearchRecordCategory[] = [
+  'leads',
+  'invoices',
+  'appointments',
+];
+
+export interface SearchRecordDatasets {
+  leads: Lead[];
+  invoices: Invoice[];
+  appointments: Appointment[];
+}
+
+export type CategoryFetchTimestamps = Record<SearchRecordCategory, number>;
+
+export interface SearchCategoryLoaders {
+  fetchLeads: () => Promise<Lead[]>;
+  fetchInvoices: () => Promise<Invoice[]>;
+  fetchAppointments: () => Promise<Appointment[]>;
+}
+
+export interface HeaderSearchCacheState {
+  data: SearchRecordDatasets;
+  timestamps: CategoryFetchTimestamps;
+  failedCategories: SearchRecordCategory[];
+}
+
+export interface HeaderSearchCacheOptions {
+  loaders: SearchCategoryLoaders;
+  cacheTtlMs?: number;
+  now?: () => number;
+  onStateChange?: (state: HeaderSearchCacheState, isLoading: boolean) => void;
+  onError?: (category: SearchRecordCategory, error: unknown) => void;
+}
 
 export interface HeaderSearchResult {
   id: string;
@@ -212,6 +247,136 @@ export interface SearchStatusParams {
   resultCount: number;
   isLoading: boolean;
   hasSubmitted: boolean;
+  failedCategories?: SearchRecordCategory[];
+}
+
+function formatCategoryList(categories: SearchRecordCategory[]): string {
+  if (categories.length === 0) return '';
+  if (categories.length === 1) return categories[0];
+  if (categories.length === 2) return `${categories[0]} and ${categories[1]}`;
+  return `${categories.slice(0, -1).join(', ')}, and ${categories[categories.length - 1]}`;
+}
+
+/**
+ * Return the list of record categories whose cached data is missing, expired, or forced.
+ */
+export function getCategoriesToFetch(
+  timestamps: CategoryFetchTimestamps,
+  now: number,
+  cacheTtlMs: number,
+  force = false
+): SearchRecordCategory[] {
+  if (force) {
+    return [...SEARCH_RECORD_CATEGORIES];
+  }
+
+  return SEARCH_RECORD_CATEGORIES.filter((category) => {
+    const lastFetched = timestamps[category];
+    return lastFetched <= 0 || now - lastFetched >= cacheTtlMs;
+  });
+}
+
+async function fetchCategoryRecords(
+  category: SearchRecordCategory,
+  loaders: SearchCategoryLoaders
+): Promise<Lead[] | Invoice[] | Appointment[]> {
+  switch (category) {
+    case 'leads':
+      return loaders.fetchLeads();
+    case 'invoices':
+      return loaders.fetchInvoices();
+    case 'appointments':
+      return loaders.fetchAppointments();
+  }
+}
+
+/**
+ * Manage per-category header search record caching, in-flight deduplication,
+ * and partial failure tracking so rejected categories are retried instead of cached.
+ */
+export function createHeaderSearchCache({
+  loaders,
+  cacheTtlMs = 15_000,
+  now = () => Date.now(),
+  onStateChange,
+  onError,
+}: HeaderSearchCacheOptions) {
+  let data: SearchRecordDatasets = {
+    leads: [],
+    invoices: [],
+    appointments: [],
+  };
+  let timestamps: CategoryFetchTimestamps = {
+    leads: 0,
+    invoices: 0,
+    appointments: 0,
+  };
+  let failedCategories: SearchRecordCategory[] = [];
+  const inFlight: Partial<Record<SearchRecordCategory, Promise<void>>> = {};
+
+  const snapshot = (): HeaderSearchCacheState => ({
+    data: { ...data },
+    timestamps: { ...timestamps },
+    failedCategories: [...failedCategories],
+  });
+
+  const load = async (force = false): Promise<HeaderSearchCacheState> => {
+    const needed = getCategoriesToFetch(timestamps, now(), cacheTtlMs, force);
+    if (needed.length === 0) {
+      return snapshot();
+    }
+
+    const promises: Promise<void>[] = [];
+    let starting = true;
+
+    for (const category of needed) {
+      const existing = inFlight[category];
+      if (existing) {
+        promises.push(existing);
+        continue;
+      }
+
+      const promise = (async () => {
+        try {
+          const records = await fetchCategoryRecords(category, loaders);
+          if (category === 'leads') {
+            data = { ...data, leads: records as Lead[] };
+          } else if (category === 'invoices') {
+            data = { ...data, invoices: records as Invoice[] };
+          } else {
+            data = { ...data, appointments: records as Appointment[] };
+          }
+          timestamps = { ...timestamps, [category]: now() };
+          failedCategories = failedCategories.filter((item) => item !== category);
+        } catch (err) {
+          onError?.(category, err);
+          timestamps = { ...timestamps, [category]: 0 };
+          if (!failedCategories.includes(category)) {
+            failedCategories = [...failedCategories, category];
+          }
+        } finally {
+          delete inFlight[category];
+          if (!starting) {
+            onStateChange?.(snapshot(), Object.keys(inFlight).length > 0);
+          }
+        }
+      })();
+
+      inFlight[category] = promise;
+      promises.push(promise);
+    }
+
+    starting = false;
+    onStateChange?.(snapshot(), Object.keys(inFlight).length > 0);
+
+    await Promise.all(promises);
+    return snapshot();
+  };
+
+  return {
+    load,
+    getState: snapshot,
+  };
 }
 
 /**
@@ -222,6 +387,7 @@ export function formatSearchStatusMessage({
   resultCount,
   isLoading,
   hasSubmitted,
+  failedCategories = [],
 }: SearchStatusParams): string {
   const trimmed = query.trim();
   if (!trimmed) {
@@ -232,6 +398,14 @@ export function formatSearchStatusMessage({
 
   if (isLoading && resultCount === 0) {
     return `Searching for "${trimmed}"...`;
+  }
+
+  if (failedCategories.length > 0) {
+    const failedLabel = formatCategoryList(failedCategories);
+    if (resultCount === 0) {
+      return `Could not load ${failedLabel}. No matches in loaded categories for "${trimmed}".`;
+    }
+    return `${resultCount} ${resultCount === 1 ? 'result' : 'results'} found for "${trimmed}". Could not load ${failedLabel}.`;
   }
 
   if (resultCount === 0) {

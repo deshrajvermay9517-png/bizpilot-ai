@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  createHeaderSearchCache,
   formatSearchStatusMessage,
+  getCategoriesToFetch,
   HEADER_SEARCH_PAGES,
   searchHeaderItems,
 } from '../src/lib/header-search';
@@ -154,4 +156,173 @@ test('formatSearchStatusMessage formats accessible announcements for all states'
     formatSearchStatusMessage({ query: 'xyz', resultCount: 0, isLoading: false, hasSubmitted: true }),
     'No results found for "xyz".'
   );
+});
+
+test('formatSearchStatusMessage announces failed categories separately instead of No results found', () => {
+  const singleFailureZero = formatSearchStatusMessage({
+    query: 'priya',
+    resultCount: 0,
+    isLoading: false,
+    hasSubmitted: false,
+    failedCategories: ['leads'],
+  });
+  assert.equal(singleFailureZero.includes('No results found'), false);
+  assert.equal(
+    singleFailureZero,
+    'Could not load leads. No matches in loaded categories for "priya".'
+  );
+
+  const twoFailuresZero = formatSearchStatusMessage({
+    query: 'priya',
+    resultCount: 0,
+    isLoading: false,
+    hasSubmitted: true,
+    failedCategories: ['leads', 'invoices'],
+  });
+  assert.equal(
+    twoFailuresZero,
+    'Could not load leads and invoices. No matches in loaded categories for "priya".'
+  );
+
+  const allFailuresWithMatch = formatSearchStatusMessage({
+    query: 'settings',
+    resultCount: 1,
+    isLoading: false,
+    hasSubmitted: false,
+    failedCategories: ['leads', 'invoices', 'appointments'],
+  });
+  assert.equal(
+    allFailuresWithMatch,
+    '1 result found for "settings". Could not load leads, invoices, and appointments.'
+  );
+
+  assert.equal(
+    formatSearchStatusMessage({
+      query: 'priya',
+      resultCount: 0,
+      isLoading: true,
+      hasSubmitted: false,
+      failedCategories: ['leads'],
+    }),
+    'Searching for "priya"...'
+  );
+});
+
+test('getCategoriesToFetch skips fresh categories and selects missing or expired ones', () => {
+  assert.deepEqual(
+    getCategoriesToFetch({ leads: 0, invoices: 10_000, appointments: 10_000 }, 12_000, 15_000),
+    ['leads']
+  );
+  assert.deepEqual(
+    getCategoriesToFetch({ leads: 1_000, invoices: 12_000, appointments: 12_000 }, 16_000, 15_000),
+    ['leads']
+  );
+  assert.deepEqual(
+    getCategoriesToFetch({ leads: 12_000, invoices: 12_000, appointments: 12_000 }, 13_000, 15_000, true),
+    ['leads', 'invoices', 'appointments']
+  );
+});
+
+test('createHeaderSearchCache preserves fulfilled categories and retries only rejected ones within TTL', async () => {
+  let currentTime = 1_000;
+  let leadsCalls = 0;
+  let invoicesCalls = 0;
+  let appointmentsCalls = 0;
+  let shouldFailLeads = true;
+  const loadingTransitions: boolean[] = [];
+
+  const cache = createHeaderSearchCache({
+    cacheTtlMs: 15_000,
+    now: () => currentTime,
+    onStateChange: (_state, isLoading) => {
+      loadingTransitions.push(isLoading);
+    },
+    loaders: {
+      fetchLeads: async () => {
+        leadsCalls += 1;
+        if (shouldFailLeads) {
+          throw new Error('leads network error');
+        }
+        return sampleLeads;
+      },
+      fetchInvoices: async () => {
+        invoicesCalls += 1;
+        return sampleInvoices;
+      },
+      fetchAppointments: async () => {
+        appointmentsCalls += 1;
+        return sampleAppointments;
+      },
+    },
+  });
+
+  const firstState = await cache.load();
+  assert.equal(leadsCalls, 1);
+  assert.equal(invoicesCalls, 1);
+  assert.equal(appointmentsCalls, 1);
+  assert.deepEqual(firstState.data.leads, []);
+  assert.deepEqual(firstState.data.invoices, sampleInvoices);
+  assert.deepEqual(firstState.data.appointments, sampleAppointments);
+  assert.deepEqual(firstState.failedCategories, ['leads']);
+  assert.equal(firstState.timestamps.leads, 0);
+  assert.equal(firstState.timestamps.invoices, 1_000);
+  assert.equal(firstState.timestamps.appointments, 1_000);
+  assert.equal(loadingTransitions.at(-1), false);
+
+  // Subsequent typing 2s later: fulfilled categories stay cached, rejected leads retries
+  currentTime = 3_000;
+  shouldFailLeads = false;
+  const retryState = await cache.load();
+  assert.equal(leadsCalls, 2);
+  assert.equal(invoicesCalls, 1);
+  assert.equal(appointmentsCalls, 1);
+  assert.deepEqual(retryState.data.leads, sampleLeads);
+  assert.deepEqual(retryState.failedCategories, []);
+  assert.equal(retryState.timestamps.leads, 3_000);
+
+  // Typing again within TTL skips all categories
+  currentTime = 5_000;
+  await cache.load();
+  assert.equal(leadsCalls, 2);
+  assert.equal(invoicesCalls, 1);
+  assert.equal(appointmentsCalls, 1);
+
+  // If a subsequent forced refresh fails on leads, previously loaded leads stay preserved and timestamp resets
+  currentTime = 6_000;
+  shouldFailLeads = true;
+  const failedRefreshState = await cache.load(true);
+  assert.equal(leadsCalls, 3);
+  assert.equal(invoicesCalls, 2);
+  assert.equal(appointmentsCalls, 2);
+  assert.deepEqual(failedRefreshState.data.leads, sampleLeads);
+  assert.deepEqual(failedRefreshState.failedCategories, ['leads']);
+  assert.equal(failedRefreshState.timestamps.leads, 0);
+});
+
+test('createHeaderSearchCache deduplicates concurrent in-flight loads', async () => {
+  let leadsCalls = 0;
+  let resolveLeads!: (value: Lead[]) => void;
+
+  const cache = createHeaderSearchCache({
+    loaders: {
+      fetchLeads: () => {
+        leadsCalls += 1;
+        return new Promise<Lead[]>((resolve) => {
+          resolveLeads = resolve;
+        });
+      },
+      fetchInvoices: async () => sampleInvoices,
+      fetchAppointments: async () => sampleAppointments,
+    },
+  });
+
+  const firstLoad = cache.load();
+  const secondLoad = cache.load();
+  assert.equal(leadsCalls, 1);
+
+  resolveLeads(sampleLeads);
+  const [firstState, secondState] = await Promise.all([firstLoad, secondLoad]);
+  assert.deepEqual(firstState.data.leads, sampleLeads);
+  assert.deepEqual(secondState.data.leads, sampleLeads);
+  assert.deepEqual(secondState.failedCategories, []);
 });

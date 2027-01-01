@@ -120,7 +120,11 @@ export default function Topbar({ onMenuClick }: TopbarProps) {
   }, []);
 
   return (
-    <header className="sticky top-0 z-30 bg-white/80 backdrop-blur-md border-b border-slate-200">
+    <header className="sticky top-0 z-30 border-b border-slate-200">
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 bg-white/80 backdrop-blur-md"
+      />
       <div className="flex items-center justify-between h-16 px-4 lg:px-6 relative">
         {/* Left: Hamburger + Title */}
         <div className="flex items-center gap-3">
