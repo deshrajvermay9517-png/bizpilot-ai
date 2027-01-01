@@ -3,7 +3,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import {
-  Search,
   Bell,
   Menu,
   User,
@@ -18,6 +17,7 @@ import { getGreeting } from '@/lib/utils';
 import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/contexts/ToastContext';
 import Avatar from '@/components/ui/Avatar';
+import HeaderSearch from '@/components/layout/Search';
 import clsx from 'clsx';
 
 interface TopbarProps {
@@ -94,15 +94,6 @@ export default function Topbar({ onMenuClick }: TopbarProps) {
     }
   };
 
-  const handleSearchKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'Enter') {
-      const query = (e.target as HTMLInputElement).value;
-      if (query.trim()) {
-        showToast(`Search for "${query}" simulated (Demo Mode)`, 'info');
-      }
-    }
-  };
-
   // Click-Outside Listener logic
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
@@ -156,29 +147,7 @@ export default function Topbar({ onMenuClick }: TopbarProps) {
 
         {/* Right: Search + Notifications + Avatar */}
         <div className="flex items-center gap-2 sm:gap-3">
-          {/* Search */}
-          <div className="hidden md:flex items-center">
-            <div className="relative">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
-              <input
-                type="text"
-                placeholder="Search leads, invoices..."
-                onKeyDown={handleSearchKeyDown}
-                className="w-64 pl-9 pr-4 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg
-                           placeholder:text-slate-400 text-slate-700
-                           focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500
-                           transition-colors"
-              />
-            </div>
-          </div>
-
-          {/* Mobile search toggle */}
-          <button 
-            onClick={() => showToast('Mobile search activated (Demo Mode)', 'info')}
-            className="md:hidden p-2 rounded-lg text-slate-500 hover:text-slate-700 hover:bg-slate-100 transition-colors"
-          >
-            <Search className="h-5 w-5" />
-          </button>
+          <HeaderSearch />
 
           {/* Notifications Container */}
           <div className="relative" ref={notificationsRef}>
