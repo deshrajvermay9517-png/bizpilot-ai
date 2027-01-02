@@ -62,7 +62,11 @@ export default function FollowUpsPage() {
   const [generatedMessage, setGeneratedMessage] = useState<string | null>(null);
   const [isGenerating, setIsGenerating] = useState(false);
   const generationRequestId = useRef(0);
-  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [copyingIds, setCopyingIds] = useState<Set<string>>(new Set());
+  const [copiedIds, setCopiedIds] = useState<Set<string>>(new Set());
+  const activeCopyIds = useRef(new Set<string>());
+  const copiedTimeouts = useRef(new Map<string, ReturnType<typeof setTimeout>>());
+  const isMounted = useRef(false);
   const [followedUp, setFollowedUp] = useState<Set<string>>(new Set());
   const [templateTab, setTemplateTab] = useState('follow_up');
 
@@ -168,17 +172,56 @@ export default function FollowUpsPage() {
     }
   }
 
+  useEffect(() => {
+    isMounted.current = true;
+    const timeouts = copiedTimeouts.current;
+    const activeIds = activeCopyIds.current;
+    return () => {
+      isMounted.current = false;
+      timeouts.forEach((timeout) => clearTimeout(timeout));
+      timeouts.clear();
+      activeIds.clear();
+    };
+  }, []);
+
   // ── Copy to clipboard ────────────────────────────────────
   async function handleCopy(text: string, id: string) {
+    if (activeCopyIds.current.has(id)) return;
+
+    activeCopyIds.current.add(id);
+    setCopyingIds((current) => new Set(current).add(id));
+
     try {
       await navigator.clipboard.writeText(text);
+      if (!isMounted.current) return;
       showToast('Message copied to clipboard!', 'success');
+      setCopiedIds((current) => new Set(current).add(id));
+      copiedTimeouts.current.set(
+        id,
+        setTimeout(() => {
+          copiedTimeouts.current.delete(id);
+          activeCopyIds.current.delete(id);
+          setCopiedIds((current) => {
+            const next = new Set(current);
+            next.delete(id);
+            return next;
+          });
+        }, 2000)
+      );
     } catch {
-      showToast('Could not access the clipboard. Please copy the message manually.', 'error');
-      return;
+      if (isMounted.current) {
+        showToast('Could not access the clipboard. Please copy the message manually.', 'error');
+      }
+      activeCopyIds.current.delete(id);
+    } finally {
+      if (isMounted.current) {
+        setCopyingIds((current) => {
+          const next = new Set(current);
+          next.delete(id);
+          return next;
+        });
+      }
     }
-    setCopiedId(id);
-    setTimeout(() => setCopiedId(null), 2000);
   }
 
   // ── Send via 1-Click WhatsApp ─────────────────────────────
@@ -484,10 +527,11 @@ export default function FollowUpsPage() {
                           <Button
                             variant="outline"
                             size="sm"
-                            disabled={!generatedMessage.trim()}
+                            isLoading={copyingIds.has(lead.id)}
+                            disabled={!generatedMessage.trim() || copiedIds.has(lead.id)}
                             onClick={() => handleCopy(generatedMessage, lead.id)}
                           >
-                            {copiedId === lead.id ? (
+                            {copiedIds.has(lead.id) ? (
                               <><CheckCircle className="h-4 w-4 mr-1.5 text-emerald-500" /> Copied!</>
                             ) : (
                               <><Copy className="h-4 w-4 mr-1.5" /> Copy to Clipboard</>
