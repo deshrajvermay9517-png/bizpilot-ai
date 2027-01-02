@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { getToday } from '../src/lib/utils';
+import { formatDate, getToday } from '../src/lib/utils';
 
 function withTimezone(timezone: string, run: () => void): void {
   const originalTimezone = process.env.TZ;
@@ -36,5 +36,12 @@ test('getToday uses the local date when UTC is already on the next day', () => {
   withTimezone('America/Los_Angeles', () => {
     const now = new Date('2026-01-01T01:00:00.000Z');
     assert.equal(getToday(now), '2025-12-31');
+  });
+});
+
+test('formatDate treats date-only values as local dates and timestamps as absolute times', () => {
+  withTimezone('America/Los_Angeles', () => {
+    assert.equal(formatDate('2026-01-01'), '1 Jan 2026');
+    assert.equal(formatDate('2026-01-01T01:00:00.000Z'), '31 Dec 2025');
   });
 });

@@ -20,7 +20,9 @@ export function formatCurrency(amount: number): string {
  * Format a date string to readable format
  */
 export function formatDate(dateStr: string): string {
-  const date = new Date(dateStr);
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(dateStr)
+    ? new Date(`${dateStr}T00:00:00`)
+    : new Date(dateStr);
   return date.toLocaleDateString('en-IN', {
     day: 'numeric',
     month: 'short',
