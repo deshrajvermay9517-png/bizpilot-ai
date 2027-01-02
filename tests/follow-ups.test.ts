@@ -200,3 +200,23 @@ test('buildFollowUpUpdate advances new leads to contacted and prepends an activi
   const updateForHot = buildFollowUpUpdate(hotLead, '2027-01-02T13:00:00Z', 'act-hot');
   assert.equal(updateForHot.status, 'hot');
 });
+
+test('buildFollowUpUpdate clears due schedules and preserves future schedules', () => {
+  const nowIso = '2027-01-02T13:00:00.000Z';
+  const overdueLead = makeLead({
+    id: 'lead-overdue',
+    status: 'contacted',
+    nextFollowUpAt: '2027-01-01T13:00:00.000Z',
+  });
+  const futureLead = makeLead({
+    id: 'lead-future',
+    status: 'contacted',
+    nextFollowUpAt: '2027-01-03T13:00:00.000Z',
+  });
+
+  assert.equal(buildFollowUpUpdate(overdueLead, nowIso, 'act-overdue').nextFollowUpAt, null);
+  assert.equal(
+    buildFollowUpUpdate(futureLead, nowIso, 'act-future').nextFollowUpAt,
+    futureLead.nextFollowUpAt
+  );
+});

@@ -12,7 +12,7 @@ export interface FollowUpScheduleBadge {
   tone: 'overdue' | 'due' | 'scheduled';
 }
 
-function parseValidTimestamp(value?: string): number | null {
+function parseValidTimestamp(value?: string | null): number | null {
   if (!value) return null;
   const time = new Date(value).getTime();
   return Number.isFinite(time) ? time : null;
@@ -155,6 +155,8 @@ export function buildFollowUpUpdate(
   nowIso: string,
   activityId: string
 ): Partial<Lead> {
+  const scheduledAt = parseValidTimestamp(lead.nextFollowUpAt);
+  const completedAt = parseValidTimestamp(nowIso);
   const activity: LeadActivity = {
     id: activityId,
     leadId: lead.id,
@@ -166,6 +168,10 @@ export function buildFollowUpUpdate(
   return {
     lastContactedAt: nowIso,
     status: lead.status === 'new' ? 'contacted' : lead.status,
+    nextFollowUpAt:
+      scheduledAt !== null && completedAt !== null && scheduledAt <= completedAt
+        ? null
+        : lead.nextFollowUpAt,
     activities: [activity, ...(lead.activities ?? [])],
   };
 }

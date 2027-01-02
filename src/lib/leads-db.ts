@@ -1,31 +1,32 @@
 import { supabase } from './supabase';
 import { type Lead, type LeadStatus, type LeadSource, type LeadActivity } from './types';
 import { mockLeads } from './mock-data';
+import { buildFollowUpUpdate } from './follow-ups';
 
 // Helper to map DB row to Lead interface
-export function mapDbLead(row: any): Lead {
+export function mapDbLead(row: Record<string, unknown>): Lead {
   return {
-    id: row.id,
-    name: row.name,
-    phone: row.phone,
-    email: row.email || undefined,
+    id: row.id as string,
+    name: row.name as string,
+    phone: row.phone as string,
+    email: (row.email as string | null) || undefined,
     status: row.status as LeadStatus,
     source: row.source as LeadSource,
-    score: row.score,
-    notes: row.notes || '',
-    serviceInterested: row.service_interested || undefined,
-    assignedTo: row.assigned_to || undefined,
-    lastContactedAt: row.last_contacted_at || undefined,
-    nextFollowUpAt: row.next_follow_up_at || undefined,
+    score: row.score as number,
+    notes: (row.notes as string | null) || '',
+    serviceInterested: (row.service_interested as string | null) || undefined,
+    assignedTo: (row.assigned_to as string | null) || undefined,
+    lastContactedAt: (row.last_contacted_at as string | null) || undefined,
+    nextFollowUpAt: (row.next_follow_up_at as string | null) || undefined,
     activities: (row.activities || []) as LeadActivity[],
-    createdAt: row.created_at,
-    updatedAt: row.updated_at,
+    createdAt: row.created_at as string,
+    updatedAt: row.updated_at as string,
   };
 }
 
 // Helper to map Lead fields to DB snake_case structure
 export function mapLeadToDb(lead: Partial<Lead>) {
-  const dbRow: any = {};
+  const dbRow: Record<string, unknown> = {};
   if (lead.name !== undefined) dbRow.name = lead.name;
   if (lead.phone !== undefined) dbRow.phone = lead.phone;
   if (lead.email !== undefined) dbRow.email = lead.email;
@@ -126,6 +127,50 @@ export async function updateLead(id: string, updates: Partial<Lead>): Promise<Le
   if (error) {
     console.error(`Error updating lead ${id}:`, error);
     throw error;
+  }
+
+  return mapDbLead(data);
+}
+
+// Mark a lead as followed up using the latest database row. The updated_at
+// condition makes this a compare-and-swap so concurrent lead edits are rejected.
+export async function markLeadFollowedUp(
+  id: string,
+  nowIso: string,
+  activityId: string
+): Promise<Lead> {
+  const { data: currentRow, error: fetchError } = await supabase
+    .from('leads')
+    .select('*')
+    .eq('id', id)
+    .maybeSingle();
+  if (fetchError) {
+    console.error(`Error fetching lead ${id} before follow-up update:`, fetchError);
+    throw fetchError;
+  }
+  if (!currentRow) {
+    throw new Error('This lead could not be found. Refresh the page and try again.');
+  }
+
+  const currentLead = mapDbLead(currentRow);
+  const updates = buildFollowUpUpdate(currentLead, nowIso, activityId);
+  const nextUpdatedAt = new Date(
+    Math.max(Date.parse(nowIso), Date.parse(currentLead.updatedAt) + 1)
+  ).toISOString();
+  const { data, error } = await supabase
+    .from('leads')
+    .update({ ...mapLeadToDb(updates), updated_at: nextUpdatedAt })
+    .eq('id', id)
+    .eq('updated_at', currentLead.updatedAt)
+    .select()
+    .maybeSingle();
+
+  if (error) {
+    console.error(`Error marking lead ${id} as followed up:`, error);
+    throw error;
+  }
+  if (!data) {
+    throw new Error('This lead changed while you were updating it. Refresh and try again.');
   }
 
   return mapDbLead(data);

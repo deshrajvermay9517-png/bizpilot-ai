@@ -28,9 +28,8 @@ import Tabs from '@/components/ui/Tabs';
 import EmptyState from '@/components/ui/EmptyState';
 import { useToast } from '@/contexts/ToastContext';
 
-import { fetchLeads, updateLead } from '@/lib/leads-db';
+import { fetchLeads, markLeadFollowedUp } from '@/lib/leads-db';
 import {
-  buildFollowUpUpdate,
   extractFollowUpErrorMessage,
   getFollowUpScheduleBadge,
   getPendingFollowUpLeads,
@@ -64,6 +63,8 @@ export default function FollowUpsPage() {
   const [error, setError] = useState<string | null>(null);
 
   const [expandedLeadId, setExpandedLeadId] = useState<string | null>(null);
+  const expandedLeadIdRef = useRef<string | null>(null);
+  const leadRevision = useRef(0);
   const [selectedTone, setSelectedTone] = useState<MessageTone>('friendly');
   const [selectedChannel, setSelectedChannel] = useState<MessageChannel>('whatsapp');
   const [generatedMessage, setGeneratedMessage] = useState<string | null>(null);
@@ -108,17 +109,21 @@ export default function FollowUpsPage() {
 
   async function handleReloadLeads() {
     if (isLoading) return;
+    const refreshRevision = leadRevision.current;
     invalidateGeneration();
+    expandedLeadIdRef.current = null;
     setExpandedLeadId(null);
     setIsLoading(true);
     setError(null);
     try {
       const data = await fetchLeads();
       if (!isMounted.current) return;
+      if (refreshRevision !== leadRevision.current) return;
       setLeads(data);
     } catch (err) {
       console.error('Failed to load leads for follow-ups:', err);
       if (!isMounted.current) return;
+      if (refreshRevision !== leadRevision.current) return;
       setLeads([]);
       setError(extractFollowUpErrorMessage(err));
     } finally {
@@ -270,7 +275,6 @@ export default function FollowUpsPage() {
     if (phoneWithCode) {
       window.open(`https://wa.me/${phoneWithCode}?text=${encodeURIComponent(message)}`, '_blank');
       showToast(`Opening WhatsApp for ${lead.name}...`, 'success');
-      void handleMarkFollowedUp(lead.id);
     } else {
       showToast('No valid phone number on file for WhatsApp dispatch.', 'warning');
     }
@@ -282,7 +286,6 @@ export default function FollowUpsPage() {
       const subject = `Follow-up regarding ${lead.serviceInterested || 'your inquiry'}`;
       window.open(`mailto:${lead.email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(message)}`, '_blank');
       showToast(`Opening email client for ${lead.name}...`, 'success');
-      void handleMarkFollowedUp(lead.id);
     } else {
       showToast('No email address on file for this lead.', 'warning');
     }
@@ -291,24 +294,24 @@ export default function FollowUpsPage() {
   // ── Mark as followed up ───────────────────────────────────
   async function handleMarkFollowedUp(leadId: string) {
     if (activeMarkIds.current.has(leadId)) return;
-    const targetLead = leads.find((l) => l.id === leadId);
-    if (!targetLead) return;
+    if (!leads.some((lead) => lead.id === leadId)) return;
 
     activeMarkIds.current.add(leadId);
     setMarkingIds((prev) => new Set(prev).add(leadId));
 
     try {
       const nowIso = new Date().toISOString();
-      const updated = await updateLead(
-        leadId,
-        buildFollowUpUpdate(targetLead, nowIso, `act-${generateId()}`)
-      );
+      const updated = await markLeadFollowedUp(leadId, nowIso, `act-${generateId()}`);
 
       if (!isMounted.current) return;
-      invalidateGeneration();
+      leadRevision.current += 1;
       setLeads((prev) => prev.map((l) => (l.id === leadId ? updated : l)));
       setFollowedUp((prev) => new Set(prev).add(leadId));
-      setExpandedLeadId(null);
+      if (expandedLeadIdRef.current === leadId) {
+        invalidateGeneration();
+        expandedLeadIdRef.current = null;
+        setExpandedLeadId(null);
+      }
       showToast('Lead marked as followed up! ✅', 'success');
     } catch (err) {
       console.error('Failed to mark lead as followed up:', err);
@@ -334,8 +337,10 @@ export default function FollowUpsPage() {
   function toggleLead(leadId: string) {
     invalidateGeneration();
     if (expandedLeadId === leadId) {
+      expandedLeadIdRef.current = null;
       setExpandedLeadId(null);
     } else {
+      expandedLeadIdRef.current = leadId;
       setExpandedLeadId(leadId);
     }
   }
