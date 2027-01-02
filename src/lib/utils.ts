@@ -20,7 +20,9 @@ export function formatCurrency(amount: number): string {
  * Format a date string to readable format
  */
 export function formatDate(dateStr: string): string {
-  const date = new Date(dateStr);
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(dateStr)
+    ? new Date(`${dateStr}T00:00:00`)
+    : new Date(dateStr);
   return date.toLocaleDateString('en-IN', {
     day: 'numeric',
     month: 'short',
@@ -116,10 +118,20 @@ export function generateId(): string {
 }
 
 /**
- * Get today's date as ISO string (date only)
+ * Format a date using local calendar components as YYYY-MM-DD.
  */
-export function getToday(): string {
-  return new Date().toISOString().split('T')[0];
+export function formatLocalDate(date: Date): string {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+/**
+ * Get today's date in the local calendar as YYYY-MM-DD.
+ */
+export function getToday(date: Date = new Date()): string {
+  return formatLocalDate(date);
 }
 
 /**

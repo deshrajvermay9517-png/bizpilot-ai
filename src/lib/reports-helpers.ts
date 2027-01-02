@@ -1,4 +1,5 @@
 import { type Lead, type Appointment, type Invoice, type Review } from './types';
+import { getToday } from './utils';
 
 export interface ComputedReport {
   date: string;
@@ -46,7 +47,7 @@ function getBusinessName(): string {
       try {
         const biz = JSON.parse(stored);
         if (biz.name) return biz.name;
-      } catch (e) {
+      } catch {
         // ignore
       }
     }
@@ -64,7 +65,7 @@ export function generateRealTimeReport(
   reviews: Review[]
 ): ComputedReport {
   const businessName = getBusinessName();
-  const dateStr = new Date().toISOString().split('T')[0];
+  const dateStr = getToday();
 
   // --- 1. Leads Calculations ---
   const totalLeads = leads.length;
