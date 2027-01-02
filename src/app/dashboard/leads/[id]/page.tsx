@@ -195,9 +195,9 @@ export default function LeadDetailPage() {
       setLead(updatedLead);
       setEditModalOpen(false);
       showToast('Lead details updated successfully! 🎉', 'success');
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error('Error updating lead details:', err);
-      showToast(err.message || 'Failed to update lead details.', 'error');
+      throw err;
     }
   }
 

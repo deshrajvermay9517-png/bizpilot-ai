@@ -177,9 +177,9 @@ export default function InvoicesPage() {
       } catch {
         // Fallback: increment from current invoice number
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error('Error creating invoice:', err);
-      showToast('Failed to create invoice.', 'error');
+      throw err;
     }
   }
 
@@ -218,9 +218,9 @@ export default function InvoicesPage() {
       );
       setEditingInvoice(null);
       showToast(`Invoice ${updated.invoiceNumber} updated successfully!`, 'success');
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error('Error updating invoice:', err);
-      showToast('Failed to update invoice.', 'error');
+      throw err;
     }
   }
 

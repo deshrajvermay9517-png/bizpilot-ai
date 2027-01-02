@@ -105,9 +105,9 @@ export default function LeadsPage() {
       setLeads((prev) => [created, ...prev]);
       setModalOpen(false);
       showToast('Lead added successfully! 🎉', 'success');
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error('Error adding lead:', err);
-      showToast(err.message || 'Failed to add lead. Please try again.', 'error');
+      throw err;
     }
   }
 

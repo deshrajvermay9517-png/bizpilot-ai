@@ -197,8 +197,9 @@ export default function AppointmentsPage() {
       setAppointments((prev) => [created, ...prev]);
       setIsFormOpen(false);
       showToast(`New appointment scheduled for ${created.leadName}`, 'success');
-    } catch (err: any) {
-      showToast('Failed to create appointment', 'error');
+    } catch (err: unknown) {
+      console.error('Error creating appointment:', err);
+      throw err;
     }
   }
 
@@ -216,8 +217,9 @@ export default function AppointmentsPage() {
       );
       setRescheduleTarget(null);
       showToast(`Appointment rescheduled for ${updated.leadName}`, 'success');
-    } catch (err: any) {
-      showToast('Failed to reschedule appointment', 'error');
+    } catch (err: unknown) {
+      console.error('Error rescheduling appointment:', err);
+      throw err;
     }
   }
 

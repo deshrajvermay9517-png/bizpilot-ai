@@ -2,23 +2,31 @@
 
 import { useState, type FormEvent } from "react";
 import Button from "@/components/ui/Button";
+import ErrorBoundary from "@/components/ui/ErrorBoundary";
 import Input from "@/components/ui/Input";
 import Select from "@/components/ui/Select";
+import FormErrorAlert from "@/components/forms/FormErrorAlert";
+import { useFormSubmission } from "@/components/forms/useFormSubmission";
+import { useToast } from "@/contexts/ToastContext";
 import { LEAD_STATUSES, LEAD_SOURCES } from "@/lib/constants";
 import { type Lead, type LeadStatus, type LeadSource } from "@/lib/types";
 import { isValidIndianPhoneNumber } from "@/lib/utils";
 
 interface LeadFormProps {
-  onSubmit: (lead: Partial<Lead>) => void;
+  onSubmit: (lead: Partial<Lead>) => void | Promise<void>;
   onClose: () => void;
   initialData?: Lead;
 }
 
-export default function LeadForm({
+function LeadFormContent({
   onSubmit,
   onClose,
   initialData,
 }: LeadFormProps) {
+  const { showToast } = useToast();
+  const { isSubmitting, isError, errorMessage, clearError, runSubmit } =
+    useFormSubmission("lead", showToast);
+
   const [name, setName] = useState(initialData?.name ?? "");
   const [phone, setPhone] = useState(initialData?.phone ?? "");
   const [email, setEmail] = useState(initialData?.email ?? "");
@@ -46,8 +54,10 @@ export default function LeadForm({
     return Object.keys(errs).length === 0;
   }
 
-  function handleSubmit(e: FormEvent) {
+  async function handleSubmit(e: FormEvent) {
     e.preventDefault();
+    if (isSubmitting) return;
+    clearError();
     if (!validate()) return;
 
     const cleanPhone = phone.replace(/\s/g, "");
@@ -58,16 +68,19 @@ export default function LeadForm({
       0,
       5,
     )} ${phoneNumber.substring(5)}`;
-    onSubmit({
-      ...(initialData && { id: initialData.id }),
-      name: name.trim(),
-      phone: formattedPhone,
-      email: email.trim() || undefined,
-      source,
-      status,
-      serviceInterested: serviceInterested.trim() || undefined,
-      notes: notes.trim(),
-    });
+
+    await runSubmit(() =>
+      onSubmit({
+        ...(initialData && { id: initialData.id }),
+        name: name.trim(),
+        phone: formattedPhone,
+        email: email.trim() || undefined,
+        source,
+        status,
+        serviceInterested: serviceInterested.trim() || undefined,
+        notes: notes.trim(),
+      }),
+    );
   }
 
   return (
@@ -78,7 +91,10 @@ export default function LeadForm({
         label="Name *"
         placeholder="Enter lead name"
         value={name}
-        onChange={(e) => setName((e.target as HTMLInputElement).value)}
+        onChange={(e) => {
+          setName((e.target as HTMLInputElement).value);
+          if (errors.name) setErrors((prev) => ({ ...prev, name: undefined }));
+        }}
         error={errors.name}
       />
 
@@ -93,6 +109,7 @@ export default function LeadForm({
           const value = (e.target as HTMLInputElement).value;
           const filteredValue = value.replace(/[^0-9+\s]/g, "");
           setPhone(filteredValue);
+          if (errors.phone) setErrors((prev) => ({ ...prev, phone: undefined }));
         }}
         error={errors.phone}
       />
@@ -162,15 +179,45 @@ export default function LeadForm({
         />
       </div>
 
+      {isError && errorMessage && <FormErrorAlert message={errorMessage} />}
+
       {/* Actions */}
       <div className="flex items-center justify-end gap-3 pt-2">
-        <Button type="button" variant="ghost" onClick={onClose}>
+        <Button
+          type="button"
+          variant="ghost"
+          onClick={onClose}
+          disabled={isSubmitting}
+        >
           Cancel
         </Button>
-        <Button type="submit" variant="primary">
-          {initialData ? "Update Lead" : "Add Lead"}
+        <Button
+          type="submit"
+          variant="primary"
+          isLoading={isSubmitting}
+          disabled={isSubmitting}
+        >
+          {isSubmitting
+            ? initialData
+              ? "Updating..."
+              : "Adding..."
+            : initialData
+              ? "Update Lead"
+              : "Add Lead"}
         </Button>
       </div>
     </form>
+  );
+}
+
+export default function LeadForm(props: LeadFormProps) {
+  return (
+    <ErrorBoundary
+      title="Unable to display lead form"
+      description="Something went wrong while rendering the lead form. Please try again."
+      onClose={props.onClose}
+    >
+      <LeadFormContent {...props} />
+    </ErrorBoundary>
   );
 }

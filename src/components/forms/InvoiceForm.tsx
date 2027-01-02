@@ -1,25 +1,38 @@
 'use client';
 
-import { useState, useEffect } from 'react';
-import { type Invoice, type Lead, type InvoiceStatus } from '@/lib/types';
-import { fetchLeads } from '@/lib/leads-db';
+import { useState } from 'react';
+import { type Invoice, type InvoiceStatus } from '@/lib/types';
 import { generateId } from '@/lib/utils';
+import { useToast } from '@/contexts/ToastContext';
 import Button from '@/components/ui/Button';
+import ErrorBoundary from '@/components/ui/ErrorBoundary';
 import Input from '@/components/ui/Input';
 import Select from '@/components/ui/Select';
+import FormErrorAlert from '@/components/forms/FormErrorAlert';
+import { useFormLeads } from '@/components/forms/useFormLeads';
+import { useFormSubmission } from '@/components/forms/useFormSubmission';
 import { Receipt, FileText } from 'lucide-react';
 
 interface InvoiceFormProps {
-  onSubmit: (invoice: Invoice) => void;
+  onSubmit: (invoice: Invoice) => void | Promise<void>;
   onClose: () => void;
   nextInvoiceNumber?: string;
   invoiceToEdit?: Invoice;
 }
 
-export default function InvoiceForm({ onSubmit, onClose, nextInvoiceNumber = 'INV-2026-001', invoiceToEdit }: InvoiceFormProps) {
+function InvoiceFormContent({
+  onSubmit,
+  onClose,
+  nextInvoiceNumber = 'INV-2026-001',
+  invoiceToEdit,
+}: InvoiceFormProps) {
+  const { showToast } = useToast();
+  const { isSubmitting, isError, errorMessage, clearError, runSubmit } =
+    useFormSubmission('invoice', showToast);
+  const { leads, isLoadingLeads, leadsError, retryLoadLeads } = useFormLeads();
+
   const invoiceNumber = invoiceToEdit ? invoiceToEdit.invoiceNumber : nextInvoiceNumber;
 
-  const [leads, setLeads] = useState<Lead[]>([]);
   const [leadId, setLeadId] = useState(invoiceToEdit?.leadId || '');
   const [service, setService] = useState(invoiceToEdit?.service || '');
   const [amount, setAmount] = useState(invoiceToEdit ? String(invoiceToEdit.amount) : '');
@@ -28,22 +41,20 @@ export default function InvoiceForm({ onSubmit, onClose, nextInvoiceNumber = 'IN
   const [notes, setNotes] = useState(invoiceToEdit?.notes || '');
   const [errors, setErrors] = useState<Record<string, string>>({});
 
-  useEffect(() => {
-    async function loadLeads() {
-      try {
-        const data = await fetchLeads();
-        setLeads(data);
-      } catch (err) {
-        console.error('Failed to load leads in InvoiceForm:', err);
-      }
-    }
-    loadLeads();
-  }, []);
-
   const leadOptions = leads.map((lead) => ({
     value: lead.id,
     label: lead.name,
   }));
+
+  if (
+    invoiceToEdit?.leadId &&
+    !leads.some((lead) => lead.id === invoiceToEdit.leadId)
+  ) {
+    leadOptions.unshift({
+      value: invoiceToEdit.leadId,
+      label: invoiceToEdit.leadName || 'Selected Client',
+    });
+  }
 
   const statusOptions = [
     { value: 'paid', label: 'Paid' },
@@ -54,14 +65,19 @@ export default function InvoiceForm({ onSubmit, onClose, nextInvoiceNumber = 'IN
   function validate(): boolean {
     const newErrors: Record<string, string> = {};
     if (!leadId) newErrors.leadId = 'Please select a client';
-    if (!amount || Number(amount) <= 0) newErrors.amount = 'Please enter a valid amount';
+    const numericAmount = Number(amount);
+    if (!amount || !Number.isFinite(numericAmount) || numericAmount <= 0) {
+      newErrors.amount = 'Please enter a valid amount';
+    }
     if (!dueDate) newErrors.dueDate = 'Please select a due date';
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
   }
 
-  function handleSubmit(e: React.FormEvent) {
+  async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (isSubmitting) return;
+    clearError();
     if (!validate()) return;
 
     const selectedLead = leads.find((l) => l.id === leadId);
@@ -71,7 +87,7 @@ export default function InvoiceForm({ onSubmit, onClose, nextInvoiceNumber = 'IN
       leadId,
       leadName: selectedLead?.name || invoiceToEdit?.leadName || '',
       leadPhone: selectedLead?.phone || invoiceToEdit?.leadPhone || '',
-      service: service || selectedLead?.serviceInterested || '',
+      service: service || selectedLead?.serviceInterested || invoiceToEdit?.service || '',
       amount: Number(amount),
       status: invoiceToEdit ? status : 'unpaid',
       dueDate,
@@ -79,7 +95,7 @@ export default function InvoiceForm({ onSubmit, onClose, nextInvoiceNumber = 'IN
       createdAt: invoiceToEdit ? invoiceToEdit.createdAt : new Date().toISOString(),
     };
 
-    onSubmit(invoice);
+    await runSubmit(() => onSubmit(invoice));
   }
 
   return (
@@ -93,11 +109,25 @@ export default function InvoiceForm({ onSubmit, onClose, nextInvoiceNumber = 'IN
         </div>
       </div>
 
+      {leadsError && (
+        <FormErrorAlert
+          message={leadsError}
+          onRetry={() => void retryLoadLeads()}
+          retryDisabled={isLoadingLeads}
+        />
+      )}
+
       <Select
         label="Client"
-        options={[{ value: '', label: 'Select a client...' }, ...leadOptions]}
+        options={[
+          { value: '', label: isLoadingLeads ? 'Loading clients...' : 'Select a client...' },
+          ...leadOptions,
+        ]}
         value={leadId}
-        onChange={(e: React.ChangeEvent<HTMLSelectElement>) => setLeadId(e.target.value)}
+        onChange={(e: React.ChangeEvent<HTMLSelectElement>) => {
+          setLeadId(e.target.value);
+          if (errors.leadId) setErrors((prev) => ({ ...prev, leadId: '' }));
+        }}
         error={errors.leadId}
       />
 
@@ -128,7 +158,10 @@ export default function InvoiceForm({ onSubmit, onClose, nextInvoiceNumber = 'IN
           type="number"
           placeholder="0"
           value={amount}
-          onChange={(e: React.ChangeEvent<HTMLInputElement>) => setAmount(e.target.value)}
+          onChange={(e: React.ChangeEvent<HTMLInputElement>) => {
+            setAmount(e.target.value);
+            if (errors.amount) setErrors((prev) => ({ ...prev, amount: '' }));
+          }}
           error={errors.amount}
           className="pl-8"
         />
@@ -140,7 +173,10 @@ export default function InvoiceForm({ onSubmit, onClose, nextInvoiceNumber = 'IN
         id="dueDate"
         type="date"
         value={dueDate}
-        onChange={(e: React.ChangeEvent<HTMLInputElement>) => setDueDate(e.target.value)}
+        onChange={(e: React.ChangeEvent<HTMLInputElement>) => {
+          setDueDate(e.target.value);
+          if (errors.dueDate) setErrors((prev) => ({ ...prev, dueDate: '' }));
+        }}
         error={errors.dueDate}
       />
 
@@ -158,15 +194,35 @@ export default function InvoiceForm({ onSubmit, onClose, nextInvoiceNumber = 'IN
         />
       </div>
 
+      {isError && errorMessage && <FormErrorAlert message={errorMessage} />}
+
       <div className="flex items-center justify-end gap-3 pt-2">
-        <Button variant="ghost" type="button" onClick={onClose}>
+        <Button variant="ghost" type="button" onClick={onClose} disabled={isSubmitting}>
           Cancel
         </Button>
-        <Button variant="primary" type="submit">
-          <Receipt className="h-4 w-4 mr-1.5" />
-          {invoiceToEdit ? 'Save Changes' : 'Create Invoice'}
+        <Button variant="primary" type="submit" isLoading={isSubmitting} disabled={isSubmitting}>
+          {!isSubmitting && <Receipt className="h-4 w-4 mr-1.5" />}
+          {isSubmitting
+            ? invoiceToEdit
+              ? 'Saving...'
+              : 'Creating...'
+            : invoiceToEdit
+              ? 'Save Changes'
+              : 'Create Invoice'}
         </Button>
       </div>
     </form>
+  );
+}
+
+export default function InvoiceForm(props: InvoiceFormProps) {
+  return (
+    <ErrorBoundary
+      title="Unable to display invoice form"
+      description="Something went wrong while rendering the invoice form. Please try again."
+      onClose={props.onClose}
+    >
+      <InvoiceFormContent {...props} />
+    </ErrorBoundary>
   );
 }
