@@ -92,6 +92,7 @@ function LeadFormContent({
         placeholder="Enter lead name"
         value={name}
         onChange={(e) => {
+          clearError();
           setName((e.target as HTMLInputElement).value);
           if (errors.name) setErrors((prev) => ({ ...prev, name: undefined }));
         }}
@@ -108,6 +109,7 @@ function LeadFormContent({
         onChange={(e) => {
           const value = (e.target as HTMLInputElement).value;
           const filteredValue = value.replace(/[^0-9+\s]/g, "");
+          clearError();
           setPhone(filteredValue);
           if (errors.phone) setErrors((prev) => ({ ...prev, phone: undefined }));
         }}
@@ -121,7 +123,10 @@ function LeadFormContent({
         placeholder="email@example.com"
         type="email"
         value={email}
-        onChange={(e) => setEmail((e.target as HTMLInputElement).value)}
+        onChange={(e) => {
+          clearError();
+          setEmail((e.target as HTMLInputElement).value);
+        }}
       />
 
       {/* Source & Status */}
@@ -129,9 +134,10 @@ function LeadFormContent({
         <Select
           label="Source"
           value={source}
-          onChange={(e) =>
-            setSource((e.target as HTMLSelectElement).value as LeadSource)
-          }
+          onChange={(e) => {
+            clearError();
+            setSource((e.target as HTMLSelectElement).value as LeadSource);
+          }}
           options={LEAD_SOURCES.map((s) => ({
             value: s.value,
             label: `${s.icon} ${s.label}`,
@@ -140,9 +146,10 @@ function LeadFormContent({
         <Select
           label="Status"
           value={status}
-          onChange={(e) =>
-            setStatus((e.target as HTMLSelectElement).value as LeadStatus)
-          }
+          onChange={(e) => {
+            clearError();
+            setStatus((e.target as HTMLSelectElement).value as LeadStatus);
+          }}
           options={LEAD_STATUSES.map((s) => ({
             value: s.value,
             label: s.label,
@@ -156,9 +163,10 @@ function LeadFormContent({
         label="Service Interested"
         placeholder="e.g. JEE Coaching"
         value={serviceInterested}
-        onChange={(e) =>
-          setServiceInterested((e.target as HTMLInputElement).value)
-        }
+        onChange={(e) => {
+          clearError();
+          setServiceInterested((e.target as HTMLInputElement).value);
+        }}
       />
 
       {/* Notes */}
@@ -175,7 +183,10 @@ function LeadFormContent({
           className="w-full rounded-lg border border-slate-200 px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent transition-shadow resize-none"
           placeholder="Any additional notes about this lead..."
           value={notes}
-          onChange={(e) => setNotes(e.target.value)}
+          onChange={(e) => {
+            clearError();
+            setNotes(e.target.value);
+          }}
         />
       </div>
 

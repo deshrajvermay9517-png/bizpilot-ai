@@ -76,7 +76,7 @@ function AppointmentFormContent({ onSubmit, onClose, initialData }: AppointmentF
       leadId,
       leadName: selectedLead?.name || initialData?.leadName || '',
       leadPhone: selectedLead?.phone || initialData?.leadPhone || '',
-      service: service || selectedLead?.serviceInterested || initialData?.service || '',
+      service: service || selectedLead?.serviceInterested || '',
       date,
       time,
       duration: Number(duration),
@@ -107,6 +107,7 @@ function AppointmentFormContent({ onSubmit, onClose, initialData }: AppointmentF
         ]}
         value={leadId}
         onChange={(e: React.ChangeEvent<HTMLSelectElement>) => {
+          clearError();
           setLeadId(e.target.value);
           if (errors.leadId) setErrors((prev) => ({ ...prev, leadId: '' }));
         }}
@@ -119,7 +120,10 @@ function AppointmentFormContent({ onSubmit, onClose, initialData }: AppointmentF
           id="service"
           placeholder="e.g., JEE Coaching - Demo Class"
           value={service}
-          onChange={(e: React.ChangeEvent<HTMLInputElement>) => setService(e.target.value)}
+          onChange={(e: React.ChangeEvent<HTMLInputElement>) => {
+            clearError();
+            setService(e.target.value);
+          }}
         />
         <FileText className="absolute right-3 top-9 h-4 w-4 text-slate-400 pointer-events-none" />
       </div>
@@ -131,6 +135,7 @@ function AppointmentFormContent({ onSubmit, onClose, initialData }: AppointmentF
           type="date"
           value={date}
           onChange={(e: React.ChangeEvent<HTMLInputElement>) => {
+            clearError();
             setDate(e.target.value);
             if (errors.date) setErrors((prev) => ({ ...prev, date: '' }));
           }}
@@ -142,6 +147,7 @@ function AppointmentFormContent({ onSubmit, onClose, initialData }: AppointmentF
           type="time"
           value={time}
           onChange={(e: React.ChangeEvent<HTMLInputElement>) => {
+            clearError();
             setTime(e.target.value);
             if (errors.time) setErrors((prev) => ({ ...prev, time: '' }));
           }}
@@ -153,7 +159,10 @@ function AppointmentFormContent({ onSubmit, onClose, initialData }: AppointmentF
         label="Duration"
         options={durationOptions}
         value={duration}
-        onChange={(e: React.ChangeEvent<HTMLSelectElement>) => setDuration(e.target.value)}
+        onChange={(e: React.ChangeEvent<HTMLSelectElement>) => {
+          clearError();
+          setDuration(e.target.value);
+        }}
       />
 
       <div>
@@ -166,7 +175,10 @@ function AppointmentFormContent({ onSubmit, onClose, initialData }: AppointmentF
           className="w-full rounded-lg border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 transition-all resize-none"
           placeholder="Any additional notes..."
           value={notes}
-          onChange={(e) => setNotes(e.target.value)}
+          onChange={(e) => {
+            clearError();
+            setNotes(e.target.value);
+          }}
         />
       </div>
 

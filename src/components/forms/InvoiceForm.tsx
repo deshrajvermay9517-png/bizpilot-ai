@@ -87,7 +87,7 @@ function InvoiceFormContent({
       leadId,
       leadName: selectedLead?.name || invoiceToEdit?.leadName || '',
       leadPhone: selectedLead?.phone || invoiceToEdit?.leadPhone || '',
-      service: service || selectedLead?.serviceInterested || invoiceToEdit?.service || '',
+      service: service || selectedLead?.serviceInterested || '',
       amount: Number(amount),
       status: invoiceToEdit ? status : 'unpaid',
       dueDate,
@@ -125,6 +125,7 @@ function InvoiceFormContent({
         ]}
         value={leadId}
         onChange={(e: React.ChangeEvent<HTMLSelectElement>) => {
+          clearError();
           setLeadId(e.target.value);
           if (errors.leadId) setErrors((prev) => ({ ...prev, leadId: '' }));
         }}
@@ -136,7 +137,10 @@ function InvoiceFormContent({
           label="Status"
           options={statusOptions}
           value={status}
-          onChange={(e: React.ChangeEvent<HTMLSelectElement>) => setStatus(e.target.value as InvoiceStatus)}
+          onChange={(e: React.ChangeEvent<HTMLSelectElement>) => {
+            clearError();
+            setStatus(e.target.value as InvoiceStatus);
+          }}
         />
       )}
 
@@ -146,7 +150,10 @@ function InvoiceFormContent({
           id="service"
           placeholder="e.g., JEE Coaching - Full Course"
           value={service}
-          onChange={(e: React.ChangeEvent<HTMLInputElement>) => setService(e.target.value)}
+          onChange={(e: React.ChangeEvent<HTMLInputElement>) => {
+            clearError();
+            setService(e.target.value);
+          }}
         />
         <FileText className="absolute right-3 top-9 h-4 w-4 text-slate-400 pointer-events-none" />
       </div>
@@ -159,6 +166,7 @@ function InvoiceFormContent({
           placeholder="0"
           value={amount}
           onChange={(e: React.ChangeEvent<HTMLInputElement>) => {
+            clearError();
             setAmount(e.target.value);
             if (errors.amount) setErrors((prev) => ({ ...prev, amount: '' }));
           }}
@@ -174,6 +182,7 @@ function InvoiceFormContent({
         type="date"
         value={dueDate}
         onChange={(e: React.ChangeEvent<HTMLInputElement>) => {
+          clearError();
           setDueDate(e.target.value);
           if (errors.dueDate) setErrors((prev) => ({ ...prev, dueDate: '' }));
         }}
@@ -190,7 +199,10 @@ function InvoiceFormContent({
           className="w-full rounded-lg border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 transition-all resize-none"
           placeholder="Payment terms, special instructions..."
           value={notes}
-          onChange={(e) => setNotes(e.target.value)}
+          onChange={(e) => {
+            clearError();
+            setNotes(e.target.value);
+          }}
         />
       </div>
 

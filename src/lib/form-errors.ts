@@ -169,6 +169,12 @@ export function classifyFormError(
     };
   }
 
+  if (code.toUpperCase() === 'PGRST116') {
+    return {
+      kind: 'reference',
+      message: 'This record could not be found. Please refresh and try again.',
+    };
+  }
   if (
     code === '23503' ||
     /foreign key constraint|violates foreign key/i.test(combined)
@@ -225,6 +231,12 @@ export function classifyFormError(
     };
   }
 
+  if (/^PGRST\d+$/i.test(code) || /^[A-Z0-9]{5}$/i.test(code)) {
+    return {
+      kind: 'unknown',
+      message: `Failed to ${action} ${action === 'load' ? `${entity}s` : entity}. Please try again.`,
+    };
+  }
   if (isSafeUserMessage(message)) {
     return {
       kind: 'unknown',

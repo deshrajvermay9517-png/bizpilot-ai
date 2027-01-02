@@ -160,3 +160,33 @@ test('ErrorBoundary captures render errors and renders recoverable fallback UI',
   assert.equal(boundary.state.error, null);
   assert.equal(closedCalled, false);
 });
+
+test('classifyFormError gives record-not-found guidance and masks unknown database codes', () => {
+  const missingRecord = classifyFormError(
+    {
+      code: 'PGRST116',
+      message: 'JSON object requested, multiple (or no) rows returned',
+    },
+    'invoice'
+  );
+  assert.equal(missingRecord.kind, 'reference');
+  assert.equal(
+    missingRecord.message,
+    'This record could not be found. Please refresh and try again.'
+  );
+
+  const pgrstError = classifyFormError(
+    { code: 'PGRST999', message: 'The record query returned an internal detail.' },
+    'lead'
+  );
+  assert.equal(pgrstError.kind, 'unknown');
+  assert.equal(pgrstError.message, 'Failed to save lead. Please try again.');
+
+  const sqlStateError = classifyFormError(
+    { code: '42P01', message: 'Internal table name leaked from the database.' },
+    'lead',
+    { action: 'load' }
+  );
+  assert.equal(sqlStateError.kind, 'unknown');
+  assert.equal(sqlStateError.message, 'Failed to load leads. Please try again.');
+});
