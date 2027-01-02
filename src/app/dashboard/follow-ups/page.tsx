@@ -16,6 +16,7 @@ import {
   Users,
   Plus,
   AlertCircle,
+  RefreshCw,
 } from 'lucide-react';
 import clsx from 'clsx';
 
@@ -27,11 +28,17 @@ import Tabs from '@/components/ui/Tabs';
 import EmptyState from '@/components/ui/EmptyState';
 import { useToast } from '@/contexts/ToastContext';
 
-import { fetchLeads } from '@/lib/leads-db';
+import { fetchLeads, updateLead } from '@/lib/leads-db';
+import {
+  buildFollowUpUpdate,
+  extractFollowUpErrorMessage,
+  getFollowUpScheduleBadge,
+  getPendingFollowUpLeads,
+} from '@/lib/follow-ups';
 import { mockMessageTemplates } from '@/lib/mock-data';
 import { supabase } from '@/lib/supabase';
 import { TONE_OPTIONS } from '@/lib/constants';
-import { timeAgo, getLeadStatusColor, getScoreColor } from '@/lib/utils';
+import { generateId, timeAgo, getLeadStatusColor, getScoreColor } from '@/lib/utils';
 import type { Lead, MessageTone, MessageChannel } from '@/lib/types';
 
 // ── Channel Config ──────────────────────────────────────────
@@ -68,31 +75,61 @@ export default function FollowUpsPage() {
   const copiedTimeouts = useRef(new Map<string, ReturnType<typeof setTimeout>>());
   const isMounted = useRef(false);
   const [followedUp, setFollowedUp] = useState<Set<string>>(new Set());
+  const [markingIds, setMarkingIds] = useState<Set<string>>(new Set());
+  const activeMarkIds = useRef(new Set<string>());
   const [templateTab, setTemplateTab] = useState('follow_up');
 
   // Load live user leads from Supabase
   useEffect(() => {
-    async function loadLeads() {
-      try {
-        setIsLoading(true);
-        setError(null);
-        const data = await fetchLeads();
+    let active = true;
+
+    fetchLeads()
+      .then((data) => {
+        if (!active) return;
         setLeads(data);
-      } catch (err) {
+        setError(null);
+      })
+      .catch((err) => {
         console.error('Failed to load leads for follow-ups:', err);
-        setError(err instanceof Error ? err.message : 'Failed to load leads from database.');
-      } finally {
+        if (!active) return;
+        setLeads([]);
+        setError(extractFollowUpErrorMessage(err));
+      })
+      .finally(() => {
+        if (active) {
+          setIsLoading(false);
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  async function handleReloadLeads() {
+    if (isLoading) return;
+    invalidateGeneration();
+    setExpandedLeadId(null);
+    setIsLoading(true);
+    setError(null);
+    try {
+      const data = await fetchLeads();
+      if (!isMounted.current) return;
+      setLeads(data);
+    } catch (err) {
+      console.error('Failed to load leads for follow-ups:', err);
+      if (!isMounted.current) return;
+      setLeads([]);
+      setError(extractFollowUpErrorMessage(err));
+    } finally {
+      if (isMounted.current) {
         setIsLoading(false);
       }
     }
-    loadLeads();
-  }, []);
+  }
 
-  // Leads that need follow-up (new, contacted, or hot)
-  const pendingLeads = useMemo(
-    () => leads.filter((l) => l.status === 'new' || l.status === 'contacted' || l.status === 'hot'),
-    [leads]
-  );
+  // Leads that need follow-up (new, contacted, or hot), ordered by urgency
+  const pendingLeads = useMemo(() => getPendingFollowUpLeads(leads), [leads]);
 
   function invalidateGeneration() {
     generationRequestId.current += 1;
@@ -176,11 +213,13 @@ export default function FollowUpsPage() {
     isMounted.current = true;
     const timeouts = copiedTimeouts.current;
     const activeIds = activeCopyIds.current;
+    const activeMarks = activeMarkIds.current;
     return () => {
       isMounted.current = false;
       timeouts.forEach((timeout) => clearTimeout(timeout));
       timeouts.clear();
       activeIds.clear();
+      activeMarks.clear();
     };
   }, []);
 
@@ -230,8 +269,8 @@ export default function FollowUpsPage() {
     const phoneWithCode = cleanPhone.length === 10 ? `91${cleanPhone}` : cleanPhone;
     if (phoneWithCode) {
       window.open(`https://wa.me/${phoneWithCode}?text=${encodeURIComponent(message)}`, '_blank');
-      handleMarkFollowedUp(lead.id);
       showToast(`Opening WhatsApp for ${lead.name}...`, 'success');
+      void handleMarkFollowedUp(lead.id);
     } else {
       showToast('No valid phone number on file for WhatsApp dispatch.', 'warning');
     }
@@ -242,19 +281,53 @@ export default function FollowUpsPage() {
     if (lead.email) {
       const subject = `Follow-up regarding ${lead.serviceInterested || 'your inquiry'}`;
       window.open(`mailto:${lead.email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(message)}`, '_blank');
-      handleMarkFollowedUp(lead.id);
       showToast(`Opening email client for ${lead.name}...`, 'success');
+      void handleMarkFollowedUp(lead.id);
     } else {
       showToast('No email address on file for this lead.', 'warning');
     }
   }
 
   // ── Mark as followed up ───────────────────────────────────
-  function handleMarkFollowedUp(leadId: string) {
-    invalidateGeneration();
-    setFollowedUp((prev) => new Set(prev).add(leadId));
-    setExpandedLeadId(null);
-    showToast('Lead marked as followed up! ✅', 'success');
+  async function handleMarkFollowedUp(leadId: string) {
+    if (activeMarkIds.current.has(leadId)) return;
+    const targetLead = leads.find((l) => l.id === leadId);
+    if (!targetLead) return;
+
+    activeMarkIds.current.add(leadId);
+    setMarkingIds((prev) => new Set(prev).add(leadId));
+
+    try {
+      const nowIso = new Date().toISOString();
+      const updated = await updateLead(
+        leadId,
+        buildFollowUpUpdate(targetLead, nowIso, `act-${generateId()}`)
+      );
+
+      if (!isMounted.current) return;
+      invalidateGeneration();
+      setLeads((prev) => prev.map((l) => (l.id === leadId ? updated : l)));
+      setFollowedUp((prev) => new Set(prev).add(leadId));
+      setExpandedLeadId(null);
+      showToast('Lead marked as followed up! ✅', 'success');
+    } catch (err) {
+      console.error('Failed to mark lead as followed up:', err);
+      if (isMounted.current) {
+        showToast(
+          extractFollowUpErrorMessage(err, 'Failed to update follow-up status. Please try again.'),
+          'error'
+        );
+      }
+    } finally {
+      activeMarkIds.current.delete(leadId);
+      if (isMounted.current) {
+        setMarkingIds((prev) => {
+          const next = new Set(prev);
+          next.delete(leadId);
+          return next;
+        });
+      }
+    }
   }
 
   // ── Toggle expanded lead ──────────────────────────────────
@@ -295,12 +368,23 @@ export default function FollowUpsPage() {
               <Badge className="bg-amber-100 text-amber-700 text-xs">{pendingLeads.length}</Badge>
             )}
           </h2>
-          <Link href="/dashboard/leads">
-            <Button variant="outline" size="sm">
-              <Plus className="h-4 w-4 mr-1.5" />
-              Add Lead
+          <div className="flex items-center gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => void handleReloadLeads()}
+              disabled={isLoading}
+            >
+              <RefreshCw className={clsx('h-4 w-4 mr-1.5', isLoading && 'animate-spin')} />
+              Refresh
             </Button>
-          </Link>
+            <Link href="/dashboard/leads">
+              <Button variant="outline" size="sm">
+                <Plus className="h-4 w-4 mr-1.5" />
+                Add Lead
+              </Button>
+            </Link>
+          </div>
         </div>
 
         {isLoading ? (
@@ -320,7 +404,11 @@ export default function FollowUpsPage() {
           <Card className="p-8 border-rose-200 bg-rose-50/40 text-center">
             <AlertCircle className="h-10 w-10 text-rose-500 mx-auto mb-3" />
             <h3 className="text-base font-semibold text-rose-900">Failed to Load Leads</h3>
-            <p className="text-sm text-rose-700 mt-1">{error}</p>
+            <p className="text-sm text-rose-700 mt-1 mb-4">{error}</p>
+            <Button variant="primary" size="sm" onClick={() => void handleReloadLeads()}>
+              <RefreshCw className="h-4 w-4 mr-1.5" />
+              Retry
+            </Button>
           </Card>
         ) : pendingLeads.length === 0 ? (
           <Card className="p-10">
@@ -330,12 +418,18 @@ export default function FollowUpsPage() {
               description={
                 leads.length === 0
                   ? 'Your Leads CRM is empty. Add your first customer lead to generate AI follow-ups!'
-                  : 'Great job! All your active leads have been followed up.'
+                  : 'Great job! None of your leads currently require follow-up.'
               }
               action={
                 <Link href="/dashboard/leads">
                   <Button variant="primary" size="sm">
-                    <Plus className="h-4 w-4 mr-1.5" /> Add Lead
+                    {leads.length === 0 ? (
+                      <>
+                        <Plus className="h-4 w-4 mr-1.5" /> Add Lead
+                      </>
+                    ) : (
+                      'View Lead CRM'
+                    )}
                   </Button>
                 </Link>
               }
@@ -346,6 +440,7 @@ export default function FollowUpsPage() {
           {pendingLeads.map((lead) => {
             const isExpanded = expandedLeadId === lead.id;
             const isDone = followedUp.has(lead.id);
+            const scheduleBadge = getFollowUpScheduleBadge(lead);
 
             return (
               <Card
@@ -372,6 +467,20 @@ export default function FollowUpsPage() {
                       <Badge className={clsx('text-xs capitalize', getLeadStatusColor(lead.status))}>
                         {lead.status}
                       </Badge>
+                      {scheduleBadge && (
+                        <Badge
+                          className={clsx(
+                            'text-xs',
+                            scheduleBadge.tone === 'overdue'
+                              ? 'bg-rose-100 text-rose-700'
+                              : scheduleBadge.tone === 'due'
+                              ? 'bg-amber-100 text-amber-700'
+                              : 'bg-slate-100 text-slate-600'
+                          )}
+                        >
+                          {scheduleBadge.label}
+                        </Badge>
+                      )}
                       {isDone && (
                         <Badge className="bg-emerald-100 text-emerald-700 text-xs">✓ Followed Up</Badge>
                       )}
@@ -541,7 +650,9 @@ export default function FollowUpsPage() {
                           <Button
                             variant="outline"
                             size="sm"
-                            onClick={() => handleMarkFollowedUp(lead.id)}
+                            isLoading={markingIds.has(lead.id)}
+                            disabled={markingIds.has(lead.id)}
+                            onClick={() => void handleMarkFollowedUp(lead.id)}
                           >
                             <CheckCircle className="h-4 w-4 mr-1.5" /> Mark as Followed Up
                           </Button>
