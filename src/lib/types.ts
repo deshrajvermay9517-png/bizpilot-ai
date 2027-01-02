@@ -79,7 +79,7 @@ export interface Lead {
   serviceInterested?: string;
   assignedTo?: string;
   lastContactedAt?: string;
-  nextFollowUpAt?: string;
+  nextFollowUpAt?: string | null;
   activities: LeadActivity[];
   createdAt: string;
   updatedAt: string;
