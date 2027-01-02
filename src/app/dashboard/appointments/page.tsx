@@ -9,7 +9,12 @@ import {
   updateAppointment,
   deleteAppointment,
 } from '@/lib/appointments-db';
-import { formatDate, formatTime, getAppointmentStatusColor, getToday } from '@/lib/utils';
+import {
+  formatLocalDate,
+  formatTime,
+  getAppointmentStatusColor,
+  getToday,
+} from '@/lib/utils';
 import Badge from '@/components/ui/Badge';
 import Button from '@/components/ui/Button';
 import Modal from '@/components/ui/Modal';
@@ -124,8 +129,8 @@ export default function AppointmentsPage() {
   );
 
   const weekDates = useMemo(() => getWeekDates(), []);
-  const weekStart = weekDates[0].toISOString().split('T')[0];
-  const weekEnd = weekDates[6].toISOString().split('T')[0];
+  const weekStart = formatLocalDate(weekDates[0]);
+  const weekEnd = formatLocalDate(weekDates[6]);
 
   const weekCount = useMemo(
     () => appointments.filter((a) => a.date >= weekStart && a.date <= weekEnd && a.status !== 'cancelled').length,
@@ -459,7 +464,7 @@ export default function AppointmentsPage() {
           {/* Header */}
           <div className="grid grid-cols-7 border-b border-slate-200">
             {weekDates.map((date, i) => {
-              const dateStr = date.toISOString().split('T')[0];
+              const dateStr = formatLocalDate(date);
               const isToday = dateStr === today;
               return (
                 <div
@@ -488,7 +493,7 @@ export default function AppointmentsPage() {
           {/* Body */}
           <div className="grid grid-cols-7 min-h-[340px]">
             {weekDates.map((date, i) => {
-              const dateStr = date.toISOString().split('T')[0];
+              const dateStr = formatLocalDate(date);
               const isToday = dateStr === today;
               const dayAppointments = getAppointmentsForDate(dateStr);
               return (
